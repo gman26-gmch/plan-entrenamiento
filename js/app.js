@@ -199,6 +199,7 @@ function render() {
   updatePending();
   hydrateMedia();
   if (state.tab === 'historial') loadHistorial();
+  if (state.tab === 'registro') loadMealsToday();
   tickRest();
 }
 
@@ -561,8 +562,28 @@ async function uploadMedia(form) {
 }
 
 // ---------------------------------------------------------------- Registro (deporte y cuerpo)
+const MEAL_TYPES = ['Desayuno', 'Media mañana', 'Almuerzo', 'Lonche', 'Cena', 'Snack'];
+function defaultMealType() {
+  const h = new Date().getHours();
+  if (h < 10) return 'Desayuno';
+  if (h < 12) return 'Media mañana';
+  if (h < 16) return 'Almuerzo';
+  if (h < 19) return 'Lonche';
+  return 'Cena';
+}
+
 function registroView() {
+  const mt = defaultMealType();
   return `<h1>Registro</h1>
+  <form class="card" data-form="meal"><h3>Comida</h3>
+    <div class="row"><label>Fecha<input name="meal_date" type="date" value="${state.today}" required></label>
+    <label>Comida<select name="meal_type">${MEAL_TYPES.map((t) => `<option ${t === mt ? 'selected' : ''}>${t}</option>`).join('')}</select></label></div>
+    <textarea name="description" rows="2" placeholder="¿Qué comiste? Ej.: 3 huevos sancochados, pan integral con palta, café"></textarea>
+    <label>Foto (opcional)<input type="file" name="photo" accept="image/*" capture="environment"></label>
+    <input name="notes" placeholder="Nota (opcional): hambre, antojo, dónde comiste…">
+    <button class="primary" type="submit">Guardar comida</button>
+    <div id="meals-today" class="small"></div></form>
+
   <form class="card" data-form="sport"><h3>Pichanga / deporte</h3>
     <div class="row"><label>Fecha<input name="log_date" type="date" value="${state.today}" required></label>
     <label>Deporte<select name="sport"><option>Pichanga familiar</option><option>Pichanga con suegro</option><option>Básquet</option><option>Vóley</option><option>Otro</option></select></label></div>
@@ -584,6 +605,43 @@ function registroView() {
     <p class="muted small">Pésate 3 mañanas por semana; lo que vale es el promedio. Cintura cada 2 semanas, a la altura del ombligo.</p></form>`;
 }
 
+async function loadMealsToday() {
+  const box = document.getElementById('meals-today');
+  if (!box) return;
+  const { data, error } = await sb.from('meals').select('*').eq('meal_date', state.today).order('created_at');
+  if (error) { box.innerHTML = ''; return; }
+  if (!data?.length) { box.innerHTML = '<p class="muted">Hoy aún no registras comidas.</p>'; return; }
+  box.innerHTML = `<p class="muted">Hoy:</p><ul class="meals">${data.map((m) => `<li><b>${esc(m.meal_type)}</b>: ${esc(m.description || '(solo foto)')}${m.photo_path ? `<br><img class="thumb" data-media-path="${esc(m.photo_path)}" alt="">` : ''} <button class="x" data-action="del-meal" data-id="${m.id}" data-path="${esc(m.photo_path || '')}">✕</button></li>`).join('')}</ul>`;
+  hydrateMedia(box);
+}
+
+async function saveMeal(form) {
+  const fd = new FormData(form);
+  const file = fd.get('photo');
+  const desc = (fd.get('description') || '').trim();
+  if (!desc && !(file && file.size)) { toast('Escribe qué comiste o sube una foto.'); return; }
+  const btn = form.querySelector('button[type=submit]');
+  btn.disabled = true; btn.textContent = 'Guardando…';
+  try {
+    let photo_path = null;
+    if (file && file.size) {
+      const blob = await compressImage(file, 1280);
+      photo_path = `${state.user.id}/comidas/${Date.now()}.jpg`;
+      const { error } = await sb.storage.from('media').upload(photo_path, blob, { contentType: 'image/jpeg' });
+      if (error) throw error;
+    }
+    await save('meals', { id: uuid(), meal_date: fd.get('meal_date'), meal_type: fd.get('meal_type'), description: desc || null, photo_path, notes: fd.get('notes') || null });
+    form.reset();
+    form.querySelector('[name=meal_date]').value = state.today;
+    toast('Comida guardada');
+  } catch (e) {
+    toast('No se pudo guardar: ' + (e.message || e));
+  } finally {
+    btn.disabled = false; btn.textContent = 'Guardar comida';
+    loadMealsToday();
+  }
+}
+
 // ---------------------------------------------------------------- Historial
 function historialView() {
   return `<h1>Historial</h1>
@@ -603,7 +661,8 @@ async function fetchRange(days) {
   ]);
   const ids = (s.data || []).map((x) => x.id);
   const sets = ids.length ? (await sb.from('sets').select('*').in('session_id', ids)).data || [] : [];
-  return { from, sessions: s.data || [], sports: p.data || [], metrics: m.data || [], sets };
+  const meals = (await sb.from('meals').select('*').gte('meal_date', from).order('meal_date', { ascending: false })).data || [];
+  return { from, sessions: s.data || [], sports: p.data || [], metrics: m.data || [], sets, meals };
 }
 
 async function loadHistorial() {
@@ -693,6 +752,13 @@ document.addEventListener('click', async (e) => {
     render(); loadExHistory(b.dataset.ex);
     return;
   }
+  if (a === 'del-meal') {
+    if (!confirm('¿Borrar esta comida?')) return;
+    if (b.dataset.path) await sb.storage.from('media').remove([b.dataset.path]);
+    await remove('meals', b.dataset.id);
+    loadMealsToday();
+    return;
+  }
   if (a === 'del-session') {
     if (!confirm('¿Borrar esta sesión con todas sus series?')) return;
     await remove('sessions', b.dataset.id);
@@ -701,7 +767,7 @@ document.addEventListener('click', async (e) => {
   }
   if (a === 'copy') {
     const d = await fetchRange(Number(b.dataset.days));
-    const txt = summaryText({ ...d, sessions: [...d.sessions].reverse(), sports: [...d.sports].reverse(), metrics: [...d.metrics].reverse(), to: state.today });
+    const txt = summaryText({ ...d, sessions: [...d.sessions].reverse(), sports: [...d.sports].reverse(), metrics: [...d.metrics].reverse(), meals: [...d.meals].reverse(), to: state.today });
     try { await navigator.clipboard.writeText(txt); toast('Resumen copiado. Pégaselo a Claude.'); }
     catch { prompt('Copia este texto:', txt); }
     return;
@@ -737,6 +803,7 @@ document.addEventListener('submit', async (e) => {
     return;
   }
   if (kind === 'media') return uploadMedia(f);
+  if (kind === 'meal') return saveMeal(f);
   if (kind === 'sport') {
     await save('sport_logs', {
       id: uuid(), log_date: fd.get('log_date'), sport: fd.get('sport'), start_time: fd.get('start_time') || null,

@@ -199,7 +199,7 @@ export function formatSet(s, ex) {
 }
 
 // Resumen de texto para pegarle a Claude
-export function summaryText({ sessions, sets, sports, metrics, from, to }) {
+export function summaryText({ sessions, sets, sports, metrics, meals = [], from, to }) {
   const lines = [`Resumen ${from} → ${to}`];
   for (const s of sessions) {
     const pos = planPosition(s.session_date);
@@ -216,6 +216,10 @@ export function summaryText({ sessions, sets, sports, metrics, from, to }) {
   }
   for (const p of sports) {
     lines.push(`\n${p.log_date} · ${p.sport}${p.minutes_active ? ` · ${p.minutes_active} min activos` : ''}${p.rpe ? ` · RPE ${p.rpe}` : ''}${p.knees != null ? ` · rodillas ${p.knees}/10` : ''}${p.back != null ? ` · espalda ${p.back}/10` : ''}${p.notes ? ` · ${p.notes}` : ''}`);
+  }
+  if (meals.length) lines.push('\nComidas:');
+  for (const m of meals) {
+    lines.push(`- ${m.meal_date} · ${m.meal_type}: ${m.description || '(foto)'}${m.notes ? ` · ${m.notes}` : ''}`);
   }
   for (const m of metrics) {
     lines.push(`\n${m.measured_at.slice(0, 10)} · peso ${m.weight_kg ?? '-'} kg${m.waist_cm ? ` · cintura ${m.waist_cm} cm` : ''}${m.notes ? ` · ${m.notes}` : ''}`);

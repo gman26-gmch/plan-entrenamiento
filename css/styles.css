@@ -93,3 +93,6 @@ details.card summary { color: var(--text); }
 table { width: 100%; border-collapse: collapse; font-size: .85rem; }
 th, td { text-align: left; padding: 6px 4px; border-bottom: 1px solid var(--line); vertical-align: top; }
 .login { padding-top: 40px; }
+.meals { list-style: none; padding: 0; }
+.meals li { padding: 6px 0; border-bottom: 1px solid var(--line); }
+.thumb { max-width: 160px; border-radius: 8px; margin-top: 6px; }
