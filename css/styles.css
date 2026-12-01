@@ -103,3 +103,6 @@ th, td { text-align: left; padding: 6px 4px; border-bottom: 1px solid var(--line
 .chips input { display: none; }
 .chips label span { display: block; text-align: center; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; color: var(--text); font-size: .95rem; }
 .chips input:checked + span { background: var(--accent); color: #111; border-color: var(--accent); font-weight: 700; }
+.coach { border-color: #3b6fd8; }
+.coach summary { color: var(--text); }
+.coach-body { margin-top: 8px; line-height: 1.5; }

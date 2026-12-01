@@ -135,10 +135,12 @@ function updatePending() {
 async function loadWeek() {
   const ws = planPosition(state.today).weekStart;
   const from = addDays(ws, -1);
-  const [s, p] = await Promise.all([
+  const [s, p, c] = await Promise.all([
     sb.from('sessions').select('id,session_date,session_type,ended_at').gte('session_date', from).lte('session_date', addDays(ws, 6)).order('session_date'),
     sb.from('sport_logs').select('id,log_date,sport,rpe,minutes_active').gte('log_date', from).lte('log_date', addDays(ws, 6)).order('log_date'),
+    sb.from('coach_notes').select('*').order('note_date', { ascending: false }).order('created_at', { ascending: false }).limit(1),
   ]);
+  state.coachNote = c.data?.[0] || null;
   state.recentSessions = s.data || [];
   state.recentSports = p.data || [];
   state.weekSessions = state.recentSessions.filter((x) => x.session_date >= ws);
@@ -227,6 +229,14 @@ function loginView() {
 }
 
 // ---------------------------------------------------------------- Hoy
+function coachCard() {
+  const n = state.coachNote;
+  if (!n) return '';
+  const old = n.note_date < addDays(state.today, -2);
+  const body = esc(n.body).replace(/\n/g, '<br>');
+  return `<details class="card coach" ${old ? '' : 'open'}><summary><b>Nota del coach</b> <span class="muted small">· ${shortDate(n.note_date)}</span>${n.title ? ` — ${esc(n.title)}` : ''}</summary><div class="coach-body">${body}</div></details>`;
+}
+
 function hoyView() {
   const pos = planPosition(state.today);
   const sugInfo = suggestToday(state.today, state.recentSessions, state.recentSports);
@@ -266,6 +276,7 @@ function hoyView() {
   return `
     <header class="top"><h1 class="date">${prettyDate(state.today)}</h1>${header}</header>
     ${state.active ? `<div class="card warn"><b>Tienes una sesión en curso:</b> ${SESSION_LABELS[state.active.type]} <button class="primary" data-action="tab" data-tab="sesion">Seguir</button></div>` : ''}
+    ${coachCard()}
     <p class="reason">${esc(sugInfo.reason)}</p>
     ${sugCards}
     ${sportForm('¿Jugaste pichanga o algún deporte?')}
