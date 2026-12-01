@@ -203,6 +203,7 @@ function render() {
   if (state.tab === 'historial') loadHistorial();
   if (state.tab === 'registro') loadMealsToday();
   tickRest();
+  keepAwake(!!state.active);
 }
 
 function navView() {
@@ -304,7 +305,11 @@ function sesionView() {
   const items = pr.items.map((it, idx) => exerciseCard(it, idx)).join('');
   return `
     <header class="top"><h1>${pr.name} <small>${pr.subtitle}</small></h1>
-      <p class="muted">${prettyDate(state.active.date)} · ciclo ${pos.cycle}, semana ${pos.weekInCycle} (${pos.weekType.name})</p></header>
+      <p class="muted">${prettyDate(state.active.date)} · ciclo ${pos.cycle}, semana ${pos.weekInCycle} (${pos.weekType.name})</p>
+      <p class="clock">⏱ En el gym: <b id="session-clock">0:00</b> <span class="muted small">desde las ${new Date(state.active.started_at).toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit' })}</span></p></header>
+    <div class="card"><h3>Cronómetro de descanso</h3>
+      <div class="presets">${[60, 90, 120, 150, 180].map((x) => `<button data-action="timer-start" data-s="${x}">${formatClock(x)}</button>`).join('')}</div>
+      <p class="muted small">Arranca solo al guardar cada serie, con el descanso de ese ejercicio. Suena y vibra al terminar.</p></div>
     <details class="card"><summary>Calentamiento</summary><ul>${WARMUP.map((w) => `<li>${esc(w)}</li>`).join('')}</ul></details>
     ${items}
     <form class="card" data-form="finish">
@@ -314,7 +319,10 @@ function sesionView() {
       <button class="primary" type="submit">Terminar y guardar</button>
       <button type="button" class="danger" data-action="discard">Descartar sesión</button>
     </form>
-    <div id="rest" class="rest hidden"><span id="rest-label">Descanso</span> <b id="rest-time">0:00</b> <span id="rest-goal" class="muted"></span></div>`;
+    <div id="rest" class="restbar hidden">
+      <div class="rest-main"><span id="rest-label">Descanso</span><b id="rest-time">0:00</b></div>
+      <div class="rest-btns"><button data-action="timer-add" data-s="-15">−15</button><button data-action="timer-add" data-s="15">+15</button><button data-action="timer-stop" aria-label="Parar">✕</button></div>
+    </div>`;
 }
 
 function setsFor(exId) {
@@ -388,26 +396,96 @@ function mediaStrip(exId) {
     : `<img alt="${esc(m.caption || '')}" data-media-path="${esc(m.path)}">`).join('')}</div>`;
 }
 
+// ---------------------------------------------------------------- cronómetro, sonido y pantalla encendida
+let actx = null;
+function unlockAudio() {
+  try {
+    actx ||= new (window.AudioContext || window.webkitAudioContext)();
+    if (actx.state === 'suspended') actx.resume();
+  } catch { /* sin audio */ }
+}
+document.addEventListener('pointerdown', unlockAudio, { passive: true });
+
+function beep() {
+  if (!actx) return;
+  const t0 = actx.currentTime;
+  [0, 0.35, 0.7].forEach((d, i) => {
+    const o = actx.createOscillator();
+    const g = actx.createGain();
+    o.frequency.value = i === 2 ? 1320 : 880;
+    o.connect(g); g.connect(actx.destination);
+    g.gain.setValueAtTime(0.0001, t0 + d);
+    g.gain.exponentialRampToValueAtTime(0.7, t0 + d + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + d + 0.28);
+    o.start(t0 + d); o.stop(t0 + d + 0.3);
+  });
+}
+
+let wakeLock = null;
+async function keepAwake(on) {
+  try {
+    if (on && !wakeLock && 'wakeLock' in navigator && document.visibilityState === 'visible') {
+      wakeLock = await navigator.wakeLock.request('screen');
+      wakeLock.addEventListener('release', () => { wakeLock = null; });
+    }
+    if (!on && wakeLock) { await wakeLock.release(); wakeLock = null; }
+  } catch { /* no soportado */ }
+}
+
+// Puente opcional con la app nativa (APK): notificación con sonido aunque la pantalla esté apagada.
+const LN = () => window.Capacitor?.Plugins?.LocalNotifications;
+async function nativeSchedule(endMs) {
+  const ln = LN(); if (!ln) return;
+  try {
+    await ln.cancel({ notifications: [{ id: 1 }] });
+    await ln.schedule({ notifications: [{ id: 1, title: '¡A la serie!', body: 'Terminó tu descanso.', schedule: { at: new Date(endMs), allowWhileIdle: true }, channelId: 'descanso' }] });
+  } catch (e) { console.warn(e); }
+}
+async function nativeCancel() { const ln = LN(); if (ln) try { await ln.cancel({ notifications: [{ id: 1 }] }); } catch { /* */ } }
+
+function startTimer(goal) {
+  if (!state.active) return;
+  state.active.timer = { start: Date.now(), goal, done: false };
+  saveActive();
+  nativeSchedule(Date.now() + goal * 1000);
+  tickRest();
+}
+
 let restTimer = null;
 function tickRest() {
   clearInterval(restTimer);
-  if (state.tab !== 'sesion' || !state.active?.lastSetAt) return;
+  if (state.tab !== 'sesion' || !state.active) return;
   const el = document.getElementById('rest');
-  if (!el) return;
-  el.classList.remove('hidden');
-  let buzzed = false;
-  const goal = state.active.lastRestGoal || 0;
-  document.getElementById('rest-goal').textContent = goal ? `/ ${formatClock(goal)}` : '';
   const upd = () => {
-    const secs = (Date.now() - state.active.lastSetAt) / 1000;
-    const t = document.getElementById('rest-time');
-    if (!t) return clearInterval(restTimer);
-    t.textContent = formatClock(secs);
-    el.classList.toggle('ready', goal && secs >= goal);
-    if (goal && secs >= goal && !buzzed) { buzzed = true; navigator.vibrate?.([200, 100, 200]); }
+    const a = state.active;
+    if (!a) return clearInterval(restTimer);
+    const sc = document.getElementById('session-clock');
+    if (sc && a.started_at) {
+      const secs = (Date.now() - new Date(a.started_at).getTime()) / 1000;
+      const h = Math.floor(secs / 3600);
+      sc.textContent = h ? `${h}:${formatClock(secs % 3600).padStart(5, '0')}` : formatClock(secs);
+    }
+    const t = a.timer;
+    if (!el) return;
+    if (!t) { el.classList.add('hidden'); return; }
+    el.classList.remove('hidden');
+    const elapsed = (Date.now() - t.start) / 1000;
+    const left = t.goal - elapsed;
+    const label = document.getElementById('rest-label');
+    const time = document.getElementById('rest-time');
+    if (left > 0) {
+      label.textContent = 'Descanso';
+      time.textContent = formatClock(Math.ceil(left));
+      el.classList.remove('ready');
+    } else {
+      label.textContent = '¡A la serie!';
+      time.textContent = '+' + formatClock(-left);
+      el.classList.add('ready');
+      if (!t.done) { t.done = true; saveActive(); beep(); navigator.vibrate?.([300, 150, 300, 150, 300]); }
+    }
   };
   upd();
-  restTimer = setInterval(upd, 1000);
+  restTimer = setInterval(upd, 500);
 }
 
 function parseRest(v) {
@@ -459,7 +537,8 @@ async function saveSet(form) {
   if (ex.kind === 'reps' && row.rir == null && !row.is_warmup && !confirm('No marcaste el RIR. ¿Guardar igual?')) return;
   state.active.sets.push(row);
   state.active.lastSetAt = Date.now();
-  state.active.lastRestGoal = it.rest;
+  state.active.timer = { start: Date.now(), goal: it.rest, done: false };
+  nativeSchedule(Date.now() + it.rest * 1000);
   const workDone = setsFor(exId).filter((s) => !s.is_warmup).length;
   if (workDone >= it.sets) {
     const items = currentPrescription().items;
@@ -483,8 +562,10 @@ async function finishSession(form) {
   });
   state.active = null;
   saveActive();
+  nativeCancel();
   state.tab = 'hoy';
-  toast('Sesión guardada. ¡Bien hecho!');
+  const mins = Math.round((Date.now() - new Date(a.started_at).getTime()) / 60000);
+  toast(`Sesión guardada: ${mins} min en el gym. ¡Bien hecho!`, 4000);
   await loadWeek().catch(() => {});
   render();
 }
@@ -691,6 +772,15 @@ document.addEventListener('click', async (e) => {
   const a = b.dataset.action;
   if (a === 'tab') { state.tab = b.dataset.tab; state.exDetail = null; render(); window.scrollTo(0, 0); return; }
   if (a === 'start') return startSession(b.dataset.type);
+  if (a === 'timer-start') { startTimer(Number(b.dataset.s)); return; }
+  if (a === 'timer-add' && state.active?.timer) {
+    const t = state.active.timer;
+    t.goal = Math.max(5, t.goal + Number(b.dataset.s));
+    t.done = (Date.now() - t.start) / 1000 >= t.goal ? t.done : false;
+    saveActive(); nativeSchedule(t.start + t.goal * 1000); tickRest();
+    return;
+  }
+  if (a === 'timer-stop' && state.active) { state.active.timer = null; saveActive(); nativeCancel(); tickRest(); return; }
   if (a === 'toggle-ex') { state.openEx = state.openEx === b.dataset.ex ? null : b.dataset.ex; render(); return; }
   if (a === 'del-set') {
     if (!confirm('¿Borrar esta serie?')) return;
@@ -791,7 +881,17 @@ document.addEventListener('submit', async (e) => {
 });
 
 // ---------------------------------------------------------------- arranque
+async function setupNative() {
+  const ln = LN();
+  if (!ln) return;
+  try {
+    await ln.requestPermissions();
+    await ln.createChannel({ id: 'descanso', name: 'Fin del descanso', description: 'Avisa cuando termina el descanso', importance: 5, visibility: 1, vibration: true });
+  } catch (e) { console.warn(e); }
+}
+
 async function afterLogin() {
+  setupNative();
   render();
   await Promise.all([loadWeek().catch(() => {}), loadNotesAndMedia().catch(() => {})]);
   if (state.active) await loadLastSets(SESSIONS[state.active.type].items.map((i) => i.ex), state.active.id).catch(() => {});
@@ -829,6 +929,7 @@ document.addEventListener('visibilitychange', () => {
     const t = todayISO();
     if (t !== state.today) { state.today = t; loadWeek().then(render).catch(() => {}); }
     tickRest();
+    keepAwake(!!state.active);
   }
 });
 

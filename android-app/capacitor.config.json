@@ -1,0 +1,14 @@
+{
+  "appId": "pe.gman26.miplan",
+  "appName": "Mi Plan",
+  "webDir": "www",
+  "server": {
+    "url": "https://gman26-gmch.github.io/plan-entrenamiento/",
+    "androidScheme": "https"
+  },
+  "plugins": {
+    "LocalNotifications": {
+      "iconColor": "#F5B700"
+    }
+  }
+}
