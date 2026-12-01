@@ -1,5 +1,5 @@
 // Lógica pura del plan (sin DOM ni red) — se puede probar con node.
-import { PLAN_START, TOTAL_WEEKS, CYCLES, WEEK_TYPES, EXERCISES, SESSIONS } from './plan.js';
+import { PLAN_START, TOTAL_WEEKS, CYCLES, WEEK_TYPES, EXERCISES, SESSIONS, SESSION_LABELS } from './plan.js';
 
 const DAY_MS = 86400000;
 
@@ -105,6 +105,37 @@ export function suggestedForDay(iso, suegroDay = 'none') {
     0: { none: ['pichanga'], wed: ['pichanga'], fri: ['pichanga'] },
   };
   return map[wd][suegroDay] || map[wd].none;
+}
+
+// Sugerencia flexible: mira lo hecho en la semana y lo de ayer/hoy.
+// sessions: [{session_date, session_type}] · sports: [{log_date, sport}]
+export const WEEK_ORDER = ['piernasA', 'torsoA', 'torsoB', 'piernasB'];
+
+export function suggestToday(iso, sessions = [], sports = []) {
+  const wd = weekday(iso);
+  const ws = weekStartISO(iso);
+  const yest = addDays(iso, -1);
+  const done = new Set(sessions.filter((s) => s.session_date >= ws && s.session_date <= iso).map((s) => s.session_type));
+  const doneToday = sessions.find((s) => s.session_date === iso);
+  const missing = WEEK_ORDER.filter((k) => !done.has(k));
+  const legsYesterday = sessions.some((s) => s.session_date === yest && String(s.session_type).startsWith('piernas'));
+  // La pichanga familiar del domingo es de mañana: el lunes en la noche ya hay ~34 h de descanso.
+  const lateGameYesterday = sports.some((p) => p.log_date === yest && p.sport !== 'Pichanga familiar');
+  const gameToday = sports.some((p) => p.log_date === iso);
+  const tomorrowSunday = wd === 6;
+
+  if (doneToday) return { keys: [], reason: `Hoy ya hiciste ${SESSION_LABELS[doneToday.session_type] || doneToday.session_type}. ¡Bien!`, missing };
+  if (wd === 0) return { keys: ['pichanga'], reason: 'Domingo de pichanga familiar.', missing };
+
+  const legsBlocked = legsYesterday || lateGameYesterday || gameToday || tomorrowSunday;
+  const why = legsYesterday ? 'ayer hiciste piernas' : lateGameYesterday ? 'ayer jugaste' : gameToday ? 'hoy ya jugaste' : tomorrowSunday ? 'mañana es la pichanga familiar' : '';
+  const options = missing.filter((k) => !(k.startsWith('piernas') && legsBlocked));
+  if (options.length) {
+    const skipped = missing.length !== options.length;
+    return { keys: [options[0]], reason: skipped ? `Toca torso porque ${why}.` : `Te falta${missing.length > 1 ? 'n' : ''} ${missing.length} sesión(es) esta semana.`, missing };
+  }
+  if (missing.length) return { keys: ['casa'], reason: `Solo te falta piernas, pero ${why}: mejor descanso o rutina en casa.`, missing };
+  return { keys: ['casa'], reason: 'Ya completaste las 4 sesiones de la semana. Descanso o rutina en casa.', missing };
 }
 
 export function roundTo(x, step) {

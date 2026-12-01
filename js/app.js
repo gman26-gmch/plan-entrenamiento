@@ -4,7 +4,7 @@ import {
   EXERCISES, SESSIONS, WARMUP, HOME_ROUTINE, PREGAME_WARMUP, SESSION_LABELS, CYCLES, WEEK_TYPES,
 } from './plan.js';
 import {
-  todayISO, addDays, planPosition, prescription, suggestedForDay, progression, formatClock,
+  todayISO, addDays, planPosition, prescription, suggestToday, progression, formatClock,
   formatSet, summaryText, cycleCalendar, weekday,
 } from './logic.js';
 
@@ -45,7 +45,8 @@ const state = {
   media: {},         // exercise_id -> [{id, path, mime, caption, url}]
   openEx: null,      // ejercicio abierto en la sesión
   exDetail: null,    // ejercicio abierto en la pestaña Ejercicios
-  suegro: 'none',
+  recentSessions: [],
+  recentSports: [],
   weekSessions: [],
   weekSports: [],
 };
@@ -132,17 +133,16 @@ function updatePending() {
 
 // ---------------------------------------------------------------- carga de datos
 async function loadWeek() {
-  const pos = planPosition(state.today);
-  const ws = pos.weekStart;
-  const we = addDays(ws, 6);
-  const [w, s, p] = await Promise.all([
-    sb.from('week_settings').select('*').eq('week_start', ws).maybeSingle(),
-    sb.from('sessions').select('id,session_date,session_type,ended_at').gte('session_date', ws).lte('session_date', we).order('session_date'),
-    sb.from('sport_logs').select('id,log_date,sport,rpe,minutes_active').gte('log_date', ws).lte('log_date', we).order('log_date'),
+  const ws = planPosition(state.today).weekStart;
+  const from = addDays(ws, -1);
+  const [s, p] = await Promise.all([
+    sb.from('sessions').select('id,session_date,session_type,ended_at').gte('session_date', from).lte('session_date', addDays(ws, 6)).order('session_date'),
+    sb.from('sport_logs').select('id,log_date,sport,rpe,minutes_active').gte('log_date', from).lte('log_date', addDays(ws, 6)).order('log_date'),
   ]);
-  state.suegro = w.data?.suegro_day || localStorage.getItem('suegro:' + ws) || 'none';
-  state.weekSessions = s.data || [];
-  state.weekSports = p.data || [];
+  state.recentSessions = s.data || [];
+  state.recentSports = p.data || [];
+  state.weekSessions = state.recentSessions.filter((x) => x.session_date >= ws);
+  state.weekSports = state.recentSports.filter((x) => x.log_date >= ws);
 }
 
 async function loadLastSets(exIds, excludeSessionId) {
@@ -229,7 +229,8 @@ function loginView() {
 // ---------------------------------------------------------------- Hoy
 function hoyView() {
   const pos = planPosition(state.today);
-  const sug = suggestedForDay(state.today, state.suegro);
+  const sugInfo = suggestToday(state.today, state.recentSessions, state.recentSports);
+  const sug = sugInfo.keys;
   const done = new Set(state.weekSessions.map((s) => s.session_type));
   let header;
   if (!pos.started) header = `<p>El plan empieza el lunes 30 de noviembre.</p>`;
@@ -246,13 +247,13 @@ function hoyView() {
         <button class="primary" data-action="start" data-type="${k}">${state.active ? 'Continuar sesión en curso' : 'Empezar ' + SESSIONS[k].name}</button></div>`;
     }
     if (k === 'casa') {
-      return `<div class="card hl"><h3>Hoy: rutina en casa (15 min)</h3>
+      return `<div class="card hl"><h3>Hoy: descanso o rutina en casa (15 min, opcional)</h3>
         <ul class="checks">${HOME_ROUTINE.map(([n, d], i) => `<li><label><input type="checkbox" data-check="casa-${state.today}-${i}" ${localStorage.getItem(`casa-${state.today}-${i}`) ? 'checked' : ''}> ${esc(n)} <span class="muted">${esc(d)}</span></label></li>`).join('')}</ul></div>`;
     }
     if (k === 'pichanga') {
       return `<div class="card hl"><h3>Hoy: pichanga</h3><p class="muted">Calentamiento de 10 min antes de jugar:</p>
         <ol>${PREGAME_WARMUP.map((x) => `<li>${esc(x)}</li>`).join('')}</ol>
-        <button data-action="tab" data-tab="registro">Registrar la pichanga</button></div>`;
+        </div>`;
     }
     return '';
   }).join('');
@@ -265,14 +266,12 @@ function hoyView() {
   return `
     <header class="top"><h1 class="date">${prettyDate(state.today)}</h1>${header}</header>
     ${state.active ? `<div class="card warn"><b>Tienes una sesión en curso:</b> ${SESSION_LABELS[state.active.type]} <button class="primary" data-action="tab" data-tab="sesion">Seguir</button></div>` : ''}
-    <div class="card">
-      <h3>¿Pichanga con tu suegro esta semana?</h3>
-      <div class="seg">${[['none', 'No'], ['wed', 'Miércoles'], ['fri', 'Viernes']].map(([v, l]) => `<button data-action="suegro" data-v="${v}" class="${state.suegro === v ? 'on' : ''}">${l}</button>`).join('')}</div>
-    </div>
+    <p class="reason">${esc(sugInfo.reason)}</p>
     ${sugCards}
+    ${sportForm('¿Jugaste pichanga o algún deporte?')}
     <div class="card"><h3>Empezar otra sesión</h3>
       <div class="grid2">${Object.entries(SESSIONS).map(([k, s]) => `<button data-action="start" data-type="${k}" class="${done.has(k) ? 'done' : ''}">${s.name}${done.has(k) ? ' ✓' : ''}</button>`).join('')}</div>
-      <p class="muted small">Regla: nunca Piernas A el día antes de una pichanga.</p>
+      <p class="muted small">Si sabes que mañana juegas, mejor torso hoy.</p>
     </div>
     <div class="card"><h3>Esta semana</h3>${weekDone.length ? `<ul>${weekDone.join('')}</ul>` : '<p class="muted">Aún nada registrado.</p>'}</div>
     <button class="link" data-action="tab" data-tab="plan">Ver el plan completo →</button>`;
@@ -562,40 +561,29 @@ async function uploadMedia(form) {
 }
 
 // ---------------------------------------------------------------- Registro (deporte y cuerpo)
-const MEAL_TYPES = ['Desayuno', 'Media mañana', 'Almuerzo', 'Lonche', 'Cena', 'Snack'];
-function defaultMealType() {
-  const h = new Date().getHours();
-  if (h < 10) return 'Desayuno';
-  if (h < 12) return 'Media mañana';
-  if (h < 16) return 'Almuerzo';
-  if (h < 19) return 'Lonche';
-  return 'Cena';
+function chips(name, options, selected) {
+  return `<div class="chips">${options.map(([v, l]) => `<label><input type="radio" name="${name}" value="${esc(v)}" ${String(v) === String(selected) ? 'checked' : ''}><span>${esc(l)}</span></label>`).join('')}</div>`;
+}
+
+function sportForm(title) {
+  const sun = weekday(state.today) === 0;
+  return `<form class="card" data-form="sport"><h3>${title}</h3>
+    ${chips('when', [['hoy', 'Hoy'], ['ayer', 'Ayer']], 'hoy')}
+    <p class="lbl">¿Qué?</p>${chips('sport', [['Pichanga familiar', 'Familiar'], ['Pichanga con suegro', 'Suegro'], ['Pichanga', 'Otra pichanga'], ['Básquet', 'Básquet'], ['Vóley', 'Vóley']], sun ? 'Pichanga familiar' : '')}
+    <p class="lbl">Minutos jugando de verdad</p>${chips('minutes_active', [[20, '20'], [30, '30'], [45, '45'], [60, '60'], [90, '90']], '')}
+    <p class="lbl">¿Qué tan duro? (1 suave · 10 al máximo)</p>${chips('rpe', [[5, '5'], [6, '6'], [7, '7'], [8, '8'], [9, '9'], [10, '10']], '')}
+    <p class="lbl">Rodillas (dolor 0–10)</p>${chips('knees', [[0, '0'], [1, '1'], [2, '2'], [3, '3'], [4, '4'], [6, '5+']], 0)}
+    <p class="lbl">Espalda (dolor 0–10)</p>${chips('back', [[0, '0'], [1, '1'], [2, '2'], [3, '3'], [4, '4'], [6, '5+']], 0)}
+    <input name="notes" placeholder="Algo más (opcional)">
+    <button class="primary" type="submit">Guardar</button></form>`;
 }
 
 function registroView() {
-  const mt = defaultMealType();
   return `<h1>Registro</h1>
-  <form class="card" data-form="meal"><h3>Comida</h3>
-    <div class="row"><label>Fecha<input name="meal_date" type="date" value="${state.today}" required></label>
-    <label>Comida<select name="meal_type">${MEAL_TYPES.map((t) => `<option ${t === mt ? 'selected' : ''}>${t}</option>`).join('')}</select></label></div>
-    <textarea name="description" rows="2" placeholder="¿Qué comiste? Ej.: 3 huevos sancochados, pan integral con palta, café"></textarea>
-    <label>Foto (opcional)<input type="file" name="photo" accept="image/*" capture="environment"></label>
-    <input name="notes" placeholder="Nota (opcional): hambre, antojo, dónde comiste…">
-    <button class="primary" type="submit">Guardar comida</button>
-    <div id="meals-today" class="small"></div></form>
-
-  <form class="card" data-form="sport"><h3>Pichanga / deporte</h3>
-    <div class="row"><label>Fecha<input name="log_date" type="date" value="${state.today}" required></label>
-    <label>Deporte<select name="sport"><option>Pichanga familiar</option><option>Pichanga con suegro</option><option>Básquet</option><option>Vóley</option><option>Otro</option></select></label></div>
-    <div class="row"><label>Hora<input name="start_time" placeholder="7:30 a. m."></label>
-    <label>Min. activos<input name="minutes_active" type="number" inputmode="numeric"></label></div>
-    <div class="row"><label>RPE 1–10<input name="rpe" type="number" min="1" max="10" step="0.5" inputmode="decimal"></label>
-    <label>Rodillas 0–10<input name="knees" type="number" min="0" max="10" inputmode="numeric"></label>
-    <label>Espalda 0–10<input name="back" type="number" min="0" max="10" inputmode="numeric"></label></div>
-    <input name="efforts" placeholder="Sprints, saltos, cambios de dirección, golpes…">
-    <textarea name="notes" rows="2" placeholder="¿Cómo te sentiste? ¿Y al día siguiente?"></textarea>
-    <button class="primary" type="submit">Guardar</button></form>
-
+  <div class="card"><h3>Comidas</h3>
+    <p class="muted small">Mándale la foto de tu comida a Claude en el chat del proyecto. Él la analiza y la anota aquí.</p>
+    <div id="meals-today" class="small"></div></div>
+  ${sportForm('Pichanga / deporte')}
   <form class="card" data-form="metric"><h3>Peso y cintura</h3>
     <div class="row"><label>Peso (kg)<input name="weight_kg" type="number" step="0.1" inputmode="decimal"></label>
     <label>Cintura (cm)<input name="waist_cm" type="number" step="0.1" inputmode="decimal"></label></div>
@@ -611,35 +599,8 @@ async function loadMealsToday() {
   const { data, error } = await sb.from('meals').select('*').eq('meal_date', state.today).order('created_at');
   if (error) { box.innerHTML = ''; return; }
   if (!data?.length) { box.innerHTML = '<p class="muted">Hoy aún no registras comidas.</p>'; return; }
-  box.innerHTML = `<p class="muted">Hoy:</p><ul class="meals">${data.map((m) => `<li><b>${esc(m.meal_type)}</b>: ${esc(m.description || '(solo foto)')}${m.photo_path ? `<br><img class="thumb" data-media-path="${esc(m.photo_path)}" alt="">` : ''} <button class="x" data-action="del-meal" data-id="${m.id}" data-path="${esc(m.photo_path || '')}">✕</button></li>`).join('')}</ul>`;
+  box.innerHTML = `<p class="muted">Hoy:</p><ul class="meals">${data.map((m) => `<li><b>${esc(m.meal_type)}</b>: ${esc(m.description || '')}${m.protein_g_est ? ` <span class="muted">· ~${m.protein_g_est} g proteína</span>` : ''} <button class="x" data-action="del-meal" data-id="${m.id}" data-path="${esc(m.photo_path || '')}">✕</button></li>`).join('')}</ul>`;
   hydrateMedia(box);
-}
-
-async function saveMeal(form) {
-  const fd = new FormData(form);
-  const file = fd.get('photo');
-  const desc = (fd.get('description') || '').trim();
-  if (!desc && !(file && file.size)) { toast('Escribe qué comiste o sube una foto.'); return; }
-  const btn = form.querySelector('button[type=submit]');
-  btn.disabled = true; btn.textContent = 'Guardando…';
-  try {
-    let photo_path = null;
-    if (file && file.size) {
-      const blob = await compressImage(file, 1280);
-      photo_path = `${state.user.id}/comidas/${Date.now()}.jpg`;
-      const { error } = await sb.storage.from('media').upload(photo_path, blob, { contentType: 'image/jpeg' });
-      if (error) throw error;
-    }
-    await save('meals', { id: uuid(), meal_date: fd.get('meal_date'), meal_type: fd.get('meal_type'), description: desc || null, photo_path, notes: fd.get('notes') || null });
-    form.reset();
-    form.querySelector('[name=meal_date]').value = state.today;
-    toast('Comida guardada');
-  } catch (e) {
-    toast('No se pudo guardar: ' + (e.message || e));
-  } finally {
-    btn.disabled = false; btn.textContent = 'Guardar comida';
-    loadMealsToday();
-  }
 }
 
 // ---------------------------------------------------------------- Historial
@@ -720,14 +681,6 @@ document.addEventListener('click', async (e) => {
   if (a === 'tab') { state.tab = b.dataset.tab; state.exDetail = null; render(); window.scrollTo(0, 0); return; }
   if (a === 'start') return startSession(b.dataset.type);
   if (a === 'toggle-ex') { state.openEx = state.openEx === b.dataset.ex ? null : b.dataset.ex; render(); return; }
-  if (a === 'suegro') {
-    state.suegro = b.dataset.v;
-    const ws = planPosition(state.today).weekStart;
-    localStorage.setItem('suegro:' + ws, state.suegro);
-    render();
-    await save('week_settings', { week_start: ws, suegro_day: state.suegro });
-    return;
-  }
   if (a === 'del-set') {
     if (!confirm('¿Borrar esta serie?')) return;
     state.active.sets = state.active.sets.filter((s) => s.id !== b.dataset.id);
@@ -803,14 +756,17 @@ document.addEventListener('submit', async (e) => {
     return;
   }
   if (kind === 'media') return uploadMedia(f);
-  if (kind === 'meal') return saveMeal(f);
   if (kind === 'sport') {
+    if (!fd.get('sport')) { toast('Elige qué jugaste'); return; }
+    const date = fd.get('when') === 'ayer' ? addDays(state.today, -1) : state.today;
     await save('sport_logs', {
-      id: uuid(), log_date: fd.get('log_date'), sport: fd.get('sport'), start_time: fd.get('start_time') || null,
+      id: uuid(), log_date: date, sport: fd.get('sport'),
       minutes_active: num(fd.get('minutes_active')), rpe: num(fd.get('rpe')), knees: num(fd.get('knees')), back: num(fd.get('back')),
-      efforts: fd.get('efforts') || null, notes: fd.get('notes') || null,
+      notes: fd.get('notes') || null,
     });
-    f.reset(); toast('Deporte guardado'); loadWeek().catch(() => {});
+    toast('Guardado');
+    await loadWeek().catch(() => {});
+    render();
     return;
   }
   if (kind === 'metric') {
