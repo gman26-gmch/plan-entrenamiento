@@ -1,0 +1,791 @@
+import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
+import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js';
+import {
+  EXERCISES, SESSIONS, WARMUP, HOME_ROUTINE, PREGAME_WARMUP, SESSION_LABELS, CYCLES, WEEK_TYPES,
+} from './plan.js';
+import {
+  todayISO, addDays, planPosition, prescription, suggestedForDay, progression, formatClock,
+  formatSet, summaryText, cycleCalendar, weekday,
+} from './logic.js';
+
+// ---------------------------------------------------------------- utilidades
+const $app = document.getElementById('app');
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const uuid = () => (crypto.randomUUID ? crypto.randomUUID() : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
+  const r = (Math.random() * 16) | 0; return (c === 'x' ? r : (r & 0x3) | 0x8).toString(16);
+}));
+const num = (v) => (v === '' || v == null || Number.isNaN(Number(v)) ? null : Number(v));
+const DAYS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
+const MONTHS = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'set', 'oct', 'nov', 'dic'];
+const prettyDate = (iso) => { const [y, m, d] = iso.split('-').map(Number); return `${DAYS[weekday(iso)]} ${d} ${MONTHS[m - 1]}`; };
+const shortDate = (iso) => { const [, m, d] = iso.split('-').map(Number); return `${d} ${MONTHS[m - 1]}`; };
+
+const EX_SESSION = {};
+for (const [k, s] of Object.entries(SESSIONS)) for (const it of s.items) EX_SESSION[it.ex] = k;
+
+function toast(msg, ms = 2600) {
+  const t = document.createElement('div');
+  t.className = 'toast';
+  t.textContent = msg;
+  document.body.appendChild(t);
+  setTimeout(() => t.remove(), ms);
+}
+
+const configured = !SUPABASE_URL.startsWith('PEGA') && !SUPABASE_ANON_KEY.startsWith('PEGA');
+const sb = configured ? createClient(SUPABASE_URL, SUPABASE_ANON_KEY) : null;
+
+// ---------------------------------------------------------------- estado
+const state = {
+  user: null,
+  tab: 'hoy',
+  today: todayISO(),
+  active: JSON.parse(localStorage.getItem('activeSession') || 'null'),
+  lastByEx: {},      // exercise_id -> { sets, date }
+  notes: {},         // exercise_id -> note
+  media: {},         // exercise_id -> [{id, path, mime, caption, url}]
+  openEx: null,      // ejercicio abierto en la sesión
+  exDetail: null,    // ejercicio abierto en la pestaña Ejercicios
+  suegro: 'none',
+  weekSessions: [],
+  weekSports: [],
+};
+
+function saveActive() {
+  if (state.active) localStorage.setItem('activeSession', JSON.stringify(state.active));
+  else localStorage.removeItem('activeSession');
+}
+
+// ---------------------------------------------------------------- datos con cola sin conexión
+const OUTBOX_KEY = 'outbox';
+const getOutbox = () => JSON.parse(localStorage.getItem(OUTBOX_KEY) || '[]');
+const setOutbox = (o) => localStorage.setItem(OUTBOX_KEY, JSON.stringify(o));
+
+const CONFLICT = { exercise_notes: 'user_id,exercise_id', week_settings: 'user_id,week_start' };
+
+async function rawUpsert(table, row) {
+  const { error } = await sb.from(table).upsert(row, CONFLICT[table] ? { onConflict: CONFLICT[table] } : undefined);
+  if (error) throw error;
+}
+
+function isNetworkError(e) {
+  return !navigator.onLine || e instanceof TypeError || /fetch|network|Failed to fetch|Load failed/i.test(String(e?.message || e));
+}
+
+async function save(table, row) {
+  row = { user_id: state.user.id, ...row };
+  if (getOutbox().length) { // mantener el orden
+    setOutbox([...getOutbox(), { op: 'upsert', table, row }]);
+    flushOutbox();
+    return;
+  }
+  try {
+    await rawUpsert(table, row);
+  } catch (e) {
+    if (isNetworkError(e)) {
+      setOutbox([...getOutbox(), { op: 'upsert', table, row }]);
+      toast('Sin conexión: guardado en el celular, se sube solo después.');
+    } else {
+      toast('Error al guardar: ' + (e.message || e));
+      throw e;
+    }
+  }
+}
+
+async function remove(table, id) {
+  try {
+    const { error } = await sb.from(table).delete().eq('id', id);
+    if (error) throw error;
+  } catch (e) {
+    if (isNetworkError(e)) setOutbox([...getOutbox(), { op: 'delete', table, id }]);
+    else toast('Error al borrar: ' + (e.message || e));
+  }
+}
+
+let flushing = false;
+async function flushOutbox() {
+  if (flushing || !navigator.onLine || !state.user) return;
+  flushing = true;
+  try {
+    let box = getOutbox();
+    while (box.length) {
+      const item = box[0];
+      if (item.op === 'upsert') await rawUpsert(item.table, item.row);
+      else if (item.op === 'delete') { const { error } = await sb.from(item.table).delete().eq('id', item.id); if (error) throw error; }
+      box = box.slice(1);
+      setOutbox(box);
+    }
+  } catch (e) {
+    console.warn('outbox', e);
+  } finally {
+    flushing = false;
+    updatePending();
+  }
+}
+window.addEventListener('online', flushOutbox);
+
+function updatePending() {
+  const el = document.getElementById('pending');
+  if (!el) return;
+  const n = getOutbox().length;
+  el.textContent = n ? `${n} cambio(s) por subir` : '';
+}
+
+// ---------------------------------------------------------------- carga de datos
+async function loadWeek() {
+  const pos = planPosition(state.today);
+  const ws = pos.weekStart;
+  const we = addDays(ws, 6);
+  const [w, s, p] = await Promise.all([
+    sb.from('week_settings').select('*').eq('week_start', ws).maybeSingle(),
+    sb.from('sessions').select('id,session_date,session_type,ended_at').gte('session_date', ws).lte('session_date', we).order('session_date'),
+    sb.from('sport_logs').select('id,log_date,sport,rpe,minutes_active').gte('log_date', ws).lte('log_date', we).order('log_date'),
+  ]);
+  state.suegro = w.data?.suegro_day || localStorage.getItem('suegro:' + ws) || 'none';
+  state.weekSessions = s.data || [];
+  state.weekSports = p.data || [];
+}
+
+async function loadLastSets(exIds, excludeSessionId) {
+  if (!exIds.length) return;
+  let q = sb.from('sets').select('*').in('exercise_id', exIds).order('created_at', { ascending: false }).limit(400);
+  if (excludeSessionId) q = q.neq('session_id', excludeSessionId);
+  const { data, error } = await q;
+  if (error) return;
+  for (const id of exIds) {
+    const rows = data.filter((r) => r.exercise_id === id);
+    if (!rows.length) { state.lastByEx[id] = null; continue; }
+    const sid = rows[0].session_id;
+    const sets = rows.filter((r) => r.session_id === sid).sort((a, b) => a.set_number - b.set_number);
+    state.lastByEx[id] = { sets, date: todayISO(new Date(rows[0].created_at)) };
+  }
+}
+
+async function loadNotesAndMedia() {
+  const [n, m] = await Promise.all([
+    sb.from('exercise_notes').select('*'),
+    sb.from('exercise_media').select('*').order('created_at'),
+  ]);
+  state.notes = {};
+  for (const r of n.data || []) state.notes[r.exercise_id] = r.note;
+  state.media = {};
+  for (const r of m.data || []) (state.media[r.exercise_id] ||= []).push(r);
+}
+
+const urlCache = {};
+async function mediaUrl(path) {
+  if (urlCache[path] && urlCache[path].exp > Date.now()) return urlCache[path].url;
+  const { data } = await sb.storage.from('media').createSignedUrl(path, 3600);
+  if (data?.signedUrl) urlCache[path] = { url: data.signedUrl, exp: Date.now() + 3500000 };
+  return data?.signedUrl;
+}
+
+async function hydrateMedia(root = document) {
+  const els = root.querySelectorAll('[data-media-path]');
+  for (const el of els) {
+    const url = await mediaUrl(el.dataset.mediaPath);
+    if (url) el.src = url;
+  }
+}
+
+// ---------------------------------------------------------------- render principal
+function render() {
+  if (!configured) { $app.innerHTML = setupView(); return; }
+  if (!state.user) { $app.innerHTML = loginView(); return; }
+  const views = { hoy: hoyView, sesion: sesionView, ejercicios: ejerciciosView, registro: registroView, historial: historialView, plan: planView };
+  $app.innerHTML = `
+    <main class="view">${(views[state.tab] || hoyView)()}</main>
+    ${navView()}
+    <div id="pending" class="pending"></div>`;
+  updatePending();
+  hydrateMedia();
+  if (state.tab === 'historial') loadHistorial();
+  tickRest();
+}
+
+function navView() {
+  const tabs = [['hoy', 'Hoy'], ['sesion', state.active ? 'Sesión ●' : 'Sesión'], ['ejercicios', 'Ejercicios'], ['registro', 'Registro'], ['historial', 'Historial']];
+  return `<nav class="nav">${tabs.map(([k, l]) => `<button data-action="tab" data-tab="${k}" class="${state.tab === k ? 'on' : ''}">${l}</button>`).join('')}</nav>`;
+}
+
+function setupView() {
+  return `<main class="view"><h1>Falta configurar</h1>
+  <p>Abre <code>js/config.js</code> y pega el <b>Project URL</b> y la <b>anon key</b> de tu proyecto de Supabase (Project Settings → API).</p></main>`;
+}
+
+function loginView() {
+  return `<main class="view login">
+    <h1>Plan de entrenamiento</h1>
+    <p class="muted">Gerardo · atleta recreativo</p>
+    <form data-form="login" class="card">
+      <label>Correo<input name="email" type="email" autocomplete="email" required></label>
+      <label>Contraseña<input name="password" type="password" autocomplete="current-password" minlength="6" required></label>
+      <button class="primary" type="submit" name="mode" value="in">Entrar</button>
+      <button type="submit" name="mode" value="up">Crear mi cuenta</button>
+      <p class="muted small">La primera vez usa "Crear mi cuenta". Si Supabase te pide confirmar el correo, abre el enlace que te llega y luego entra.</p>
+    </form></main>`;
+}
+
+// ---------------------------------------------------------------- Hoy
+function hoyView() {
+  const pos = planPosition(state.today);
+  const sug = suggestedForDay(state.today, state.suegro);
+  const done = new Set(state.weekSessions.map((s) => s.session_type));
+  let header;
+  if (!pos.started) header = `<p>El plan empieza el lunes 30 de noviembre.</p>`;
+  else if (pos.finished) header = `<p><b>Terminaste las 15 semanas.</b> Pídele a Claude el siguiente bloque.</p>`;
+  else header = `
+    <div class="pill-row"><span class="pill">Ciclo ${pos.cycle} · ${esc(pos.cycleInfo.name)}</span><span class="pill">Semana ${pos.weekInCycle} · ${esc(pos.weekType.name)}</span></div>
+    <p class="big">${esc(pos.weekType.rirText)}</p>
+    <p class="muted">${esc(pos.weekType.note)}</p>`;
+
+  const sugCards = sug.map((k) => {
+    if (SESSIONS[k]) {
+      return `<div class="card hl"><h3>Hoy toca: ${SESSIONS[k].name} <small>${SESSIONS[k].subtitle}</small></h3>
+        ${done.has(k) ? '<p class="ok">Ya la hiciste esta semana.</p>' : ''}
+        <button class="primary" data-action="start" data-type="${k}">${state.active ? 'Continuar sesión en curso' : 'Empezar ' + SESSIONS[k].name}</button></div>`;
+    }
+    if (k === 'casa') {
+      return `<div class="card hl"><h3>Hoy: rutina en casa (15 min)</h3>
+        <ul class="checks">${HOME_ROUTINE.map(([n, d], i) => `<li><label><input type="checkbox" data-check="casa-${state.today}-${i}" ${localStorage.getItem(`casa-${state.today}-${i}`) ? 'checked' : ''}> ${esc(n)} <span class="muted">${esc(d)}</span></label></li>`).join('')}</ul></div>`;
+    }
+    if (k === 'pichanga') {
+      return `<div class="card hl"><h3>Hoy: pichanga</h3><p class="muted">Calentamiento de 10 min antes de jugar:</p>
+        <ol>${PREGAME_WARMUP.map((x) => `<li>${esc(x)}</li>`).join('')}</ol>
+        <button data-action="tab" data-tab="registro">Registrar la pichanga</button></div>`;
+    }
+    return '';
+  }).join('');
+
+  const weekDone = [
+    ...state.weekSessions.map((s) => `<li>${shortDate(s.session_date)} · ${SESSION_LABELS[s.session_type] || esc(s.session_type)}${s.ended_at ? '' : ' (sin terminar)'}</li>`),
+    ...state.weekSports.map((p) => `<li>${shortDate(p.log_date)} · ${esc(p.sport)}${p.rpe ? ' · RPE ' + p.rpe : ''}</li>`),
+  ];
+
+  return `
+    <header class="top"><h1 class="date">${prettyDate(state.today)}</h1>${header}</header>
+    ${state.active ? `<div class="card warn"><b>Tienes una sesión en curso:</b> ${SESSION_LABELS[state.active.type]} <button class="primary" data-action="tab" data-tab="sesion">Seguir</button></div>` : ''}
+    <div class="card">
+      <h3>¿Pichanga con tu suegro esta semana?</h3>
+      <div class="seg">${[['none', 'No'], ['wed', 'Miércoles'], ['fri', 'Viernes']].map(([v, l]) => `<button data-action="suegro" data-v="${v}" class="${state.suegro === v ? 'on' : ''}">${l}</button>`).join('')}</div>
+    </div>
+    ${sugCards}
+    <div class="card"><h3>Empezar otra sesión</h3>
+      <div class="grid2">${Object.entries(SESSIONS).map(([k, s]) => `<button data-action="start" data-type="${k}" class="${done.has(k) ? 'done' : ''}">${s.name}${done.has(k) ? ' ✓' : ''}</button>`).join('')}</div>
+      <p class="muted small">Regla: nunca Piernas A el día antes de una pichanga.</p>
+    </div>
+    <div class="card"><h3>Esta semana</h3>${weekDone.length ? `<ul>${weekDone.join('')}</ul>` : '<p class="muted">Aún nada registrado.</p>'}</div>
+    <button class="link" data-action="tab" data-tab="plan">Ver el plan completo →</button>`;
+}
+
+// ---------------------------------------------------------------- Sesión
+function currentPrescription() {
+  if (!state.active) return null;
+  return prescription(state.active.type, planPosition(state.active.date));
+}
+
+function sesionView() {
+  if (!state.active) {
+    return `<h1>Sesión</h1><p class="muted">No hay sesión en curso.</p>
+      <div class="grid2">${Object.entries(SESSIONS).map(([k, s]) => `<button data-action="start" data-type="${k}">${s.name}</button>`).join('')}</div>`;
+  }
+  const pr = currentPrescription();
+  const pos = planPosition(state.active.date);
+  const items = pr.items.map((it, idx) => exerciseCard(it, idx)).join('');
+  return `
+    <header class="top"><h1>${pr.name} <small>${pr.subtitle}</small></h1>
+      <p class="muted">${prettyDate(state.active.date)} · ciclo ${pos.cycle}, semana ${pos.weekInCycle} (${pos.weekType.name})</p></header>
+    <details class="card"><summary>Calentamiento</summary><ul>${WARMUP.map((w) => `<li>${esc(w)}</li>`).join('')}</ul></details>
+    ${items}
+    <form class="card" data-form="finish">
+      <h3>Terminar sesión</h3>
+      <label>Esfuerzo global de la sesión (RPE 1–10)<input name="rpe" type="number" min="1" max="10" step="0.5" inputmode="decimal"></label>
+      <label>¿Mareo, dolor u otra cosa?<textarea name="notes" rows="2" placeholder="Ej.: rodilla derecha 1/10 en extensión"></textarea></label>
+      <button class="primary" type="submit">Terminar y guardar</button>
+      <button type="button" class="danger" data-action="discard">Descartar sesión</button>
+    </form>
+    <div id="rest" class="rest hidden"><span id="rest-label">Descanso</span> <b id="rest-time">0:00</b> <span id="rest-goal" class="muted"></span></div>`;
+}
+
+function setsFor(exId) {
+  return (state.active?.sets || []).filter((s) => s.exercise_id === exId);
+}
+
+function exerciseCard(it, idx) {
+  const ex = it.exercise;
+  const mine = setsFor(it.ex);
+  const work = mine.filter((s) => !s.is_warmup);
+  const last = state.lastByEx[it.ex];
+  const lastPos = last ? planPosition(last.date) : null;
+  const lastTarget = last ? prescription(EX_SESSION[it.ex], lastPos).items.find((x) => x.ex === it.ex).rir : null;
+  const prog = progression(it, last?.sets, lastTarget);
+  const open = state.openEx === it.ex;
+  const complete = work.length >= it.sets;
+  const lastLoadHere = mine.length ? mine[mine.length - 1].load : null;
+  const preLoad = lastLoadHere ?? prog.nextLoad ?? '';
+  const repsLabel = ex.kind === 'time' ? `${it.repMin}–${it.repMax} s` : ex.kind === 'carry' ? `${it.repMin}–${it.repMax} m` : ex.kind === 'jump' ? `${it.repMin} saltos` : `${it.repMin}${it.repMax !== it.repMin ? '–' + it.repMax : ''} reps`;
+
+  return `
+  <section class="card ex ${complete ? 'complete' : ''}">
+    <button class="ex-head" data-action="toggle-ex" data-ex="${it.ex}">
+      <span class="n">${idx + 1}</span>
+      <span class="t">${ex.main ? '★ ' : ''}${esc(ex.name)}<small>${it.sets} × ${repsLabel} · ${it.rirText} · desc. ${formatClock(it.rest)}</small></span>
+      <span class="c">${work.length}/${it.sets}${complete ? ' ✓' : ''}</span>
+    </button>
+    ${open ? `
+    <div class="ex-body">
+      <p class="sug ${prog.action}">${esc(prog.text)}</p>
+      ${last ? `<p class="muted small">Última vez (${shortDate(last.date)}): ${last.sets.filter((s) => !s.is_warmup).map((s) => esc(formatSet(s, ex))).join(' | ')}</p>` : ''}
+      ${state.notes[it.ex] ? `<p class="note">📝 ${esc(state.notes[it.ex])}</p>` : ''}
+      ${mediaStrip(it.ex)}
+      <details><summary>Cómo se hace</summary><ul class="cues">${ex.cues.map((c) => `<li>${esc(c)}</li>`).join('')}</ul></details>
+      ${mine.length ? `<ol class="sets">${mine.map((s) => `<li>${esc(formatSet(s, ex))} <button class="x" data-action="del-set" data-id="${s.id}" aria-label="Borrar">✕</button></li>`).join('')}</ol>` : ''}
+      ${setForm(it, ex, preLoad)}
+    </div>` : ''}
+  </section>`;
+}
+
+function setForm(it, ex, preLoad) {
+  const loadField = (label) => `<label>${label}<input name="load" type="number" step="any" inputmode="decimal" value="${preLoad ?? ''}"></label>`;
+  let fields = '';
+  if (ex.kind === 'reps') fields = `${loadField(ex.bodyweight ? (ex.unit === 'reps' ? 'Carga (0 = peso corporal)' : 'Lastre (kg, 0 = sin lastre)') : `Carga (${ex.unit})`)}
+      <label>Reps<input name="reps" type="number" inputmode="numeric" min="0" required></label>`;
+  else if (ex.kind === 'time') fields = `<label>Segundos<input name="seconds" type="number" inputmode="numeric" min="0" required></label>`;
+  else if (ex.kind === 'carry') fields = `${loadField(`Carga (${ex.unit})`)}<label>Metros<input name="distance_m" type="number" inputmode="decimal" min="0" required></label>`;
+  else if (ex.kind === 'jump') fields = (ex.unit === 'cm cajón' ? loadField('Altura del cajón (cm)') : `<label>Altura (cm sobre tu alcance)<input name="height_cm" type="number" step="any" inputmode="decimal"></label>`)
+      + `<label>Saltos<input name="reps" type="number" inputmode="numeric" min="0" value="${it.repMin}" required></label>`;
+
+  const rirChips = ex.kind === 'reps' ? `<div class="rir"><span>RIR</span>${[0, 1, 2, 3, 4, 5].map((r) => `<label><input type="radio" name="rir" value="${r}"><span>${r}${r === 5 ? '+' : ''}</span></label>`).join('')}</div>` : '';
+  return `
+    <form data-form="set" data-ex="${it.ex}" class="setform">
+      <div class="row">${fields}</div>
+      ${rirChips}
+      <div class="row">
+        <label>Descanso real<input name="rest" placeholder="auto" inputmode="numeric"></label>
+        <label>Dolor 0–10<input name="pain" type="number" min="0" max="10" inputmode="numeric"></label>
+      </div>
+      <label class="inline"><input type="checkbox" name="warmup"> Serie de calentamiento / aproximación</label>
+      <input name="notes" placeholder="Nota (opcional)">
+      <button class="primary" type="submit">Guardar serie</button>
+    </form>`;
+}
+
+function mediaStrip(exId) {
+  const list = state.media[exId] || [];
+  if (!list.length) return '';
+  return `<div class="media">${list.map((m) => m.mime?.startsWith('video')
+    ? `<video controls playsinline preload="metadata" data-media-path="${esc(m.path)}"></video>`
+    : `<img alt="${esc(m.caption || '')}" data-media-path="${esc(m.path)}">`).join('')}</div>`;
+}
+
+let restTimer = null;
+function tickRest() {
+  clearInterval(restTimer);
+  if (state.tab !== 'sesion' || !state.active?.lastSetAt) return;
+  const el = document.getElementById('rest');
+  if (!el) return;
+  el.classList.remove('hidden');
+  let buzzed = false;
+  const goal = state.active.lastRestGoal || 0;
+  document.getElementById('rest-goal').textContent = goal ? `/ ${formatClock(goal)}` : '';
+  const upd = () => {
+    const secs = (Date.now() - state.active.lastSetAt) / 1000;
+    const t = document.getElementById('rest-time');
+    if (!t) return clearInterval(restTimer);
+    t.textContent = formatClock(secs);
+    el.classList.toggle('ready', goal && secs >= goal);
+    if (goal && secs >= goal && !buzzed) { buzzed = true; navigator.vibrate?.([200, 100, 200]); }
+  };
+  upd();
+  restTimer = setInterval(upd, 1000);
+}
+
+function parseRest(v) {
+  if (!v) return null;
+  v = String(v).trim();
+  if (v.includes(':')) { const [m, s] = v.split(':').map(Number); return m * 60 + (s || 0); }
+  const n = Number(v);
+  if (Number.isNaN(n)) return null;
+  return n <= 10 ? Math.round(n * 60) : Math.round(n); // "3" = 3 min, "150" = 150 s
+}
+
+async function startSession(type) {
+  if (state.active && state.active.type !== type) {
+    if (!confirm(`Tienes ${SESSION_LABELS[state.active.type]} en curso. ¿Ir a esa sesión?`)) return;
+    state.tab = 'sesion'; render(); return;
+  }
+  if (!state.active) {
+    const pos = planPosition(state.today);
+    state.active = { id: uuid(), type, date: state.today, started_at: new Date().toISOString(), sets: [], lastSetAt: null };
+    saveActive();
+    await save('sessions', { id: state.active.id, session_date: state.today, session_type: type, cycle: pos.cycle, week: pos.weekInCycle, started_at: state.active.started_at });
+  }
+  state.openEx = SESSIONS[state.active.type].items[0].ex;
+  state.tab = 'sesion';
+  render();
+  await loadLastSets(SESSIONS[state.active.type].items.map((i) => i.ex), state.active.id);
+  render();
+}
+
+async function saveSet(form) {
+  const exId = form.dataset.ex;
+  const ex = EXERCISES[exId];
+  const fd = new FormData(form);
+  const it = currentPrescription().items.find((i) => i.ex === exId);
+  const mine = setsFor(exId);
+  let rest = parseRest(fd.get('rest'));
+  if (rest == null && state.active.lastSetAt) {
+    const s = Math.round((Date.now() - state.active.lastSetAt) / 1000);
+    if (s < 15 * 60) rest = s;
+  }
+  const row = {
+    id: uuid(), session_id: state.active.id, exercise_id: exId, set_number: mine.length + 1,
+    is_warmup: fd.get('warmup') === 'on', unit: ex.unit,
+    load: num(fd.get('load')), reps: num(fd.get('reps')), seconds: num(fd.get('seconds')),
+    distance_m: num(fd.get('distance_m')), height_cm: num(fd.get('height_cm')),
+    rir: num(fd.get('rir')), rest_seconds: rest, pain: num(fd.get('pain')), notes: fd.get('notes') || null,
+    created_at: new Date().toISOString(),
+  };
+  if (ex.kind === 'reps' && row.rir == null && !row.is_warmup && !confirm('No marcaste el RIR. ¿Guardar igual?')) return;
+  state.active.sets.push(row);
+  state.active.lastSetAt = Date.now();
+  state.active.lastRestGoal = it.rest;
+  const workDone = setsFor(exId).filter((s) => !s.is_warmup).length;
+  if (workDone >= it.sets) {
+    const items = currentPrescription().items;
+    const next = items.find((i) => setsFor(i.ex).filter((s) => !s.is_warmup).length < i.sets);
+    if (next) state.openEx = next.ex;
+  }
+  saveActive();
+  render();
+  if (row.pain != null && row.pain >= 3) toast('Dolor 3/10 o más: baja carga o rango. Si sube serie a serie, para.', 4500);
+  await save('sets', row);
+}
+
+async function finishSession(form) {
+  const fd = new FormData(form);
+  const a = state.active;
+  await save('sessions', {
+    id: a.id, session_date: a.date, session_type: a.type,
+    cycle: planPosition(a.date).cycle, week: planPosition(a.date).weekInCycle,
+    started_at: a.started_at, ended_at: new Date().toISOString(),
+    rpe: num(fd.get('rpe')), notes: fd.get('notes') || null,
+  });
+  state.active = null;
+  saveActive();
+  state.tab = 'hoy';
+  toast('Sesión guardada. ¡Bien hecho!');
+  await loadWeek().catch(() => {});
+  render();
+}
+
+// ---------------------------------------------------------------- Ejercicios
+function ejerciciosView() {
+  if (state.exDetail) return exerciseDetail(state.exDetail);
+  return `<h1>Ejercicios</h1><p class="muted">Toca uno para ver la técnica, tus notas, fotos e historial.</p>
+    ${Object.entries(SESSIONS).map(([k, s]) => `<div class="card"><h3>${s.name}</h3><ul class="exlist">${s.items.map((it) => {
+      const n = (state.media[it.ex] || []).length;
+      return `<li><button class="link" data-action="ex-detail" data-ex="${it.ex}">${EXERCISES[it.ex].main ? '★ ' : ''}${esc(EXERCISES[it.ex].name)}</button>${n ? ` <span class="muted small">📷 ${n}</span>` : ''}</li>`;
+    }).join('')}</ul></div>`).join('')}`;
+}
+
+function exerciseDetail(exId) {
+  const ex = EXERCISES[exId];
+  return `<button class="link" data-action="ex-back">← Ejercicios</button>
+    <h1>${ex.main ? '★ ' : ''}${esc(ex.name)}</h1>
+    <div class="card"><h3>Cómo se hace</h3><ul class="cues">${ex.cues.map((c) => `<li>${esc(c)}</li>`).join('')}</ul></div>
+    <form class="card" data-form="note" data-ex="${exId}"><h3>Mi nota</h3>
+      <textarea name="note" rows="3" placeholder="Ej.: máquina 61, agarres internos; asiento en el 4">${esc(state.notes[exId] || '')}</textarea>
+      <button type="submit">Guardar nota</button></form>
+    <div class="card"><h3>Fotos y videos</h3>
+      ${(state.media[exId] || []).map((m) => `<figure>${m.mime?.startsWith('video') ? `<video controls playsinline preload="metadata" data-media-path="${esc(m.path)}"></video>` : `<img data-media-path="${esc(m.path)}" alt="">`}
+        <figcaption>${esc(m.caption || '')} <button class="x" data-action="del-media" data-id="${m.id}" data-path="${esc(m.path)}" data-ex="${exId}">Borrar</button></figcaption></figure>`).join('') || '<p class="muted">Sube una foto de la máquina, de tu postura o un video corto.</p>'}
+      <form data-form="media" data-ex="${exId}">
+        <input type="file" name="file" accept="image/*,video/*" required>
+        <input name="caption" placeholder="Descripción (opcional)">
+        <button class="primary" type="submit">Subir</button>
+      </form>
+    </div>
+    <div class="card"><h3>Historial</h3><div id="ex-history" data-ex="${exId}"><p class="muted">Cargando…</p></div></div>`;
+}
+
+async function loadExHistory(exId) {
+  const box = document.getElementById('ex-history');
+  if (!box) return;
+  const { data } = await sb.from('sets').select('*').eq('exercise_id', exId).order('created_at', { ascending: false }).limit(120);
+  const bySess = {};
+  for (const r of data || []) (bySess[r.session_id] ||= []).push(r);
+  const ex = EXERCISES[exId];
+  const rows = Object.values(bySess).slice(0, 12).map((arr) => {
+    arr.sort((a, b) => a.set_number - b.set_number);
+    return `<li><b>${shortDate(todayISO(new Date(arr[0].created_at)))}</b>: ${arr.map((s) => esc(formatSet(s, ex))).join(' | ')}</li>`;
+  });
+  box.innerHTML = rows.length ? `<ul>${rows.join('')}</ul>` : '<p class="muted">Sin registros todavía.</p>';
+}
+
+async function compressImage(file, max = 1280) {
+  if (!file.type.startsWith('image/') || file.type === 'image/gif') return file;
+  const img = await createImageBitmap(file);
+  const scale = Math.min(1, max / Math.max(img.width, img.height));
+  const c = document.createElement('canvas');
+  c.width = Math.round(img.width * scale);
+  c.height = Math.round(img.height * scale);
+  c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+  return new Promise((res) => c.toBlob((b) => res(b || file), 'image/jpeg', 0.82));
+}
+
+async function uploadMedia(form) {
+  const exId = form.dataset.ex;
+  const fd = new FormData(form);
+  let file = fd.get('file');
+  if (!file || !file.size) return;
+  if (file.size > 50 * 1024 * 1024) { toast('El archivo pasa de 50 MB. Usa un video más corto.'); return; }
+  const btn = form.querySelector('button');
+  btn.disabled = true; btn.textContent = 'Subiendo…';
+  try {
+    const isVideo = file.type.startsWith('video');
+    const blob = isVideo ? file : await compressImage(file);
+    const ext = isVideo ? (file.name.split('.').pop() || 'mp4') : 'jpg';
+    const path = `${state.user.id}/${exId}/${Date.now()}.${ext}`;
+    const { error } = await sb.storage.from('media').upload(path, blob, { contentType: isVideo ? file.type : 'image/jpeg' });
+    if (error) throw error;
+    const row = { id: uuid(), user_id: state.user.id, exercise_id: exId, path, mime: isVideo ? file.type : 'image/jpeg', caption: fd.get('caption') || null };
+    const { error: e2 } = await sb.from('exercise_media').insert(row);
+    if (e2) throw e2;
+    (state.media[exId] ||= []).push(row);
+    toast('Subido');
+  } catch (e) {
+    toast('No se pudo subir: ' + (e.message || e));
+  }
+  render();
+  loadExHistory(exId);
+}
+
+// ---------------------------------------------------------------- Registro (deporte y cuerpo)
+function registroView() {
+  return `<h1>Registro</h1>
+  <form class="card" data-form="sport"><h3>Pichanga / deporte</h3>
+    <div class="row"><label>Fecha<input name="log_date" type="date" value="${state.today}" required></label>
+    <label>Deporte<select name="sport"><option>Pichanga familiar</option><option>Pichanga con suegro</option><option>Básquet</option><option>Vóley</option><option>Otro</option></select></label></div>
+    <div class="row"><label>Hora<input name="start_time" placeholder="7:30 a. m."></label>
+    <label>Min. activos<input name="minutes_active" type="number" inputmode="numeric"></label></div>
+    <div class="row"><label>RPE 1–10<input name="rpe" type="number" min="1" max="10" step="0.5" inputmode="decimal"></label>
+    <label>Rodillas 0–10<input name="knees" type="number" min="0" max="10" inputmode="numeric"></label>
+    <label>Espalda 0–10<input name="back" type="number" min="0" max="10" inputmode="numeric"></label></div>
+    <input name="efforts" placeholder="Sprints, saltos, cambios de dirección, golpes…">
+    <textarea name="notes" rows="2" placeholder="¿Cómo te sentiste? ¿Y al día siguiente?"></textarea>
+    <button class="primary" type="submit">Guardar</button></form>
+
+  <form class="card" data-form="metric"><h3>Peso y cintura</h3>
+    <div class="row"><label>Peso (kg)<input name="weight_kg" type="number" step="0.1" inputmode="decimal"></label>
+    <label>Cintura (cm)<input name="waist_cm" type="number" step="0.1" inputmode="decimal"></label></div>
+    <label class="inline"><input type="checkbox" name="fasted" checked> En ayunas, después de ir al baño</label>
+    <input name="notes" placeholder="Nota (opcional)">
+    <button class="primary" type="submit">Guardar</button>
+    <p class="muted small">Pésate 3 mañanas por semana; lo que vale es el promedio. Cintura cada 2 semanas, a la altura del ombligo.</p></form>`;
+}
+
+// ---------------------------------------------------------------- Historial
+function historialView() {
+  return `<h1>Historial</h1>
+    <div class="card"><h3>Para Claude</h3>
+      <p class="muted small">Copia el resumen y pégaselo a Claude para que revise tus cargas.</p>
+      <div class="grid2"><button data-action="copy" data-days="7">Últimos 7 días</button><button data-action="copy" data-days="35">Últimas 5 semanas</button></div></div>
+    <div id="hist"><p class="muted">Cargando…</p></div>
+    <div class="card"><p class="muted small">${esc(state.user.email)}</p><button data-action="logout">Cerrar sesión</button></div>`;
+}
+
+async function fetchRange(days) {
+  const from = addDays(state.today, -days + 1);
+  const [s, p, m] = await Promise.all([
+    sb.from('sessions').select('*').gte('session_date', from).order('session_date', { ascending: false }),
+    sb.from('sport_logs').select('*').gte('log_date', from).order('log_date', { ascending: false }),
+    sb.from('body_metrics').select('*').gte('measured_at', from).order('measured_at', { ascending: false }),
+  ]);
+  const ids = (s.data || []).map((x) => x.id);
+  const sets = ids.length ? (await sb.from('sets').select('*').in('session_id', ids)).data || [] : [];
+  return { from, sessions: s.data || [], sports: p.data || [], metrics: m.data || [], sets };
+}
+
+async function loadHistorial() {
+  const box = document.getElementById('hist');
+  if (!box) return;
+  try {
+    const d = await fetchRange(60);
+    const sessHtml = d.sessions.map((s) => {
+      const mine = d.sets.filter((x) => x.session_id === s.id);
+      const byEx = {};
+      for (const x of mine.sort((a, b) => (a.created_at < b.created_at ? -1 : 1))) (byEx[x.exercise_id] ||= []).push(x);
+      const dur = s.started_at && s.ended_at ? Math.round((new Date(s.ended_at) - new Date(s.started_at)) / 60000) : null;
+      return `<details class="card"><summary><b>${shortDate(s.session_date)}</b> · ${SESSION_LABELS[s.session_type] || esc(s.session_type)}${dur ? ` · ${dur} min` : ''}${s.rpe ? ` · RPE ${s.rpe}` : ''}</summary>
+        <ul>${Object.entries(byEx).map(([e, arr]) => `<li><b>${esc(EXERCISES[e]?.name || e)}</b>: ${arr.map((x) => esc(formatSet(x, EXERCISES[e] || { unit: '', kind: 'reps' }))).join(' | ')}</li>`).join('')}</ul>
+        ${s.notes ? `<p class="note">${esc(s.notes)}</p>` : ''}
+        <button class="x" data-action="del-session" data-id="${s.id}">Borrar sesión</button></details>`;
+    }).join('');
+    const sportHtml = d.sports.map((p) => `<li>${shortDate(p.log_date)} · ${esc(p.sport)}${p.minutes_active ? ` · ${p.minutes_active} min` : ''}${p.rpe ? ` · RPE ${p.rpe}` : ''}${p.knees != null ? ` · rodillas ${p.knees}/10` : ''}</li>`).join('');
+    const metHtml = d.metrics.map((m) => `<li>${shortDate(m.measured_at.slice(0, 10))} · ${m.weight_kg ?? '–'} kg${m.waist_cm ? ` · cintura ${m.waist_cm} cm` : ''}</li>`).join('');
+    box.innerHTML = `
+      <h3>Gimnasio (60 días)</h3>${sessHtml || '<p class="muted">Sin sesiones.</p>'}
+      <div class="card"><h3>Deporte</h3>${sportHtml ? `<ul>${sportHtml}</ul>` : '<p class="muted">Sin registros.</p>'}</div>
+      <div class="card"><h3>Peso y cintura</h3>${metHtml ? `<ul>${metHtml}</ul>` : '<p class="muted">Sin registros.</p>'}</div>`;
+  } catch (e) {
+    box.innerHTML = `<p class="muted">No se pudo cargar (¿sin conexión?).</p>`;
+  }
+}
+
+// ---------------------------------------------------------------- Plan
+function planView() {
+  const cal = cycleCalendar();
+  return `<button class="link" data-action="tab" data-tab="hoy">← Hoy</button><h1>Plan completo</h1>
+    <div class="card"><h3>Ciclos</h3><table><tr><th>Ciclo</th><th>Sem. 1–3</th><th>Tope</th><th>Descarga</th></tr>
+      ${cal.map((c) => `<tr><td><b>${c.n}</b> ${esc(c.name)}</td><td>${shortDate(c.build[0])}–${shortDate(c.build[1])}</td><td>${shortDate(c.peak[0])}–${shortDate(c.peak[1])}</td><td>${shortDate(c.deload[0])}–${shortDate(c.deload[1])}</td></tr>`).join('')}
+    </table></div>
+    <div class="card"><h3>Semanas del ciclo</h3><ul>${Object.entries(WEEK_TYPES).map(([n, w]) => `<li><b>${n} · ${w.name}</b> — ${esc(w.rirText)}. ${esc(w.note)}</li>`).join('')}</ul></div>
+    <div class="card"><h3>Cómo subir de carga</h3><ul>
+      <li>Todas las series en el tope del rango con el RIR de la semana → subes (barra torso +2.5 kg; sentadilla y rumano +5 kg; mancuernas el siguiente par).</li>
+      <li>Dentro del rango → misma carga, busca 1 rep más.</li>
+      <li>No llegas al mínimo o se rompe la técnica → baja 5–10 %.</li>
+      <li>Dominadas: hasta 3 × 8, luego lastre.</li></ul></div>
+    <div class="card"><h3>Semáforo de dolor</h3><ul>
+      <li><b>Verde</b> 0–2/10, estable: sigue.</li>
+      <li><b>Amarillo</b> 3–5/10, sube serie a serie o sigue al día siguiente: baja carga o rango, sin saltos esa semana.</li>
+      <li><b>Rojo</b> dolor fuerte, hinchazón, bloqueo, la rodilla se va, hormigueo: para y consulta.</li>
+      <li><b>Mareo</b>: para y siéntate. Si se repite aunque respires bien, consulta a un médico. Con dolor de pecho o desmayo, urgencia.</li></ul></div>
+    <div class="card"><h3>Ciclos en detalle</h3><ul>${CYCLES.map((c) => `<li><b>${c.n} · ${esc(c.name)}:</b> ${esc(c.focus)}</li>`).join('')}</ul></div>`;
+}
+
+// ---------------------------------------------------------------- eventos
+document.addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-action]');
+  if (!b) return;
+  const a = b.dataset.action;
+  if (a === 'tab') { state.tab = b.dataset.tab; state.exDetail = null; render(); window.scrollTo(0, 0); return; }
+  if (a === 'start') return startSession(b.dataset.type);
+  if (a === 'toggle-ex') { state.openEx = state.openEx === b.dataset.ex ? null : b.dataset.ex; render(); return; }
+  if (a === 'suegro') {
+    state.suegro = b.dataset.v;
+    const ws = planPosition(state.today).weekStart;
+    localStorage.setItem('suegro:' + ws, state.suegro);
+    render();
+    await save('week_settings', { week_start: ws, suegro_day: state.suegro });
+    return;
+  }
+  if (a === 'del-set') {
+    if (!confirm('¿Borrar esta serie?')) return;
+    state.active.sets = state.active.sets.filter((s) => s.id !== b.dataset.id);
+    saveActive(); render();
+    await remove('sets', b.dataset.id);
+    return;
+  }
+  if (a === 'discard') {
+    if (!confirm('¿Descartar la sesión y todas sus series?')) return;
+    const id = state.active.id;
+    state.active = null; saveActive(); state.tab = 'hoy'; render();
+    await remove('sessions', id);
+    return;
+  }
+  if (a === 'ex-detail') { state.exDetail = b.dataset.ex; render(); loadExHistory(b.dataset.ex); window.scrollTo(0, 0); return; }
+  if (a === 'ex-back') { state.exDetail = null; render(); return; }
+  if (a === 'del-media') {
+    if (!confirm('¿Borrar esta foto o video?')) return;
+    await sb.storage.from('media').remove([b.dataset.path]);
+    await sb.from('exercise_media').delete().eq('id', b.dataset.id);
+    state.media[b.dataset.ex] = (state.media[b.dataset.ex] || []).filter((m) => m.id !== b.dataset.id);
+    render(); loadExHistory(b.dataset.ex);
+    return;
+  }
+  if (a === 'del-session') {
+    if (!confirm('¿Borrar esta sesión con todas sus series?')) return;
+    await remove('sessions', b.dataset.id);
+    loadHistorial();
+    return;
+  }
+  if (a === 'copy') {
+    const d = await fetchRange(Number(b.dataset.days));
+    const txt = summaryText({ ...d, sessions: [...d.sessions].reverse(), sports: [...d.sports].reverse(), metrics: [...d.metrics].reverse(), to: state.today });
+    try { await navigator.clipboard.writeText(txt); toast('Resumen copiado. Pégaselo a Claude.'); }
+    catch { prompt('Copia este texto:', txt); }
+    return;
+  }
+  if (a === 'logout') { await sb.auth.signOut(); state.user = null; render(); }
+});
+
+document.addEventListener('change', (e) => {
+  const k = e.target.dataset?.check;
+  if (k) { if (e.target.checked) localStorage.setItem(k, '1'); else localStorage.removeItem(k); }
+});
+
+document.addEventListener('submit', async (e) => {
+  const f = e.target.closest('form[data-form]');
+  if (!f) return;
+  e.preventDefault();
+  const kind = f.dataset.form;
+  const fd = new FormData(f);
+  if (kind === 'login') {
+    const mode = e.submitter?.value || 'in';
+    const creds = { email: fd.get('email'), password: fd.get('password') };
+    const { data, error } = mode === 'up' ? await sb.auth.signUp(creds) : await sb.auth.signInWithPassword(creds);
+    if (error) { toast(error.message); return; }
+    if (mode === 'up' && !data.session) { toast('Revisa tu correo para confirmar la cuenta y luego entra.', 5000); return; }
+    return;
+  }
+  if (kind === 'set') return saveSet(f);
+  if (kind === 'finish') return finishSession(f);
+  if (kind === 'note') {
+    state.notes[f.dataset.ex] = fd.get('note');
+    await save('exercise_notes', { exercise_id: f.dataset.ex, note: fd.get('note'), updated_at: new Date().toISOString() });
+    toast('Nota guardada');
+    return;
+  }
+  if (kind === 'media') return uploadMedia(f);
+  if (kind === 'sport') {
+    await save('sport_logs', {
+      id: uuid(), log_date: fd.get('log_date'), sport: fd.get('sport'), start_time: fd.get('start_time') || null,
+      minutes_active: num(fd.get('minutes_active')), rpe: num(fd.get('rpe')), knees: num(fd.get('knees')), back: num(fd.get('back')),
+      efforts: fd.get('efforts') || null, notes: fd.get('notes') || null,
+    });
+    f.reset(); toast('Deporte guardado'); loadWeek().catch(() => {});
+    return;
+  }
+  if (kind === 'metric') {
+    if (!fd.get('weight_kg') && !fd.get('waist_cm')) { toast('Pon el peso o la cintura'); return; }
+    await save('body_metrics', {
+      id: uuid(), measured_at: new Date().toISOString(), weight_kg: num(fd.get('weight_kg')), waist_cm: num(fd.get('waist_cm')),
+      fasted: fd.get('fasted') === 'on', notes: fd.get('notes') || null,
+    });
+    f.reset(); toast('Medida guardada');
+  }
+});
+
+// ---------------------------------------------------------------- arranque
+async function afterLogin() {
+  render();
+  await Promise.all([loadWeek().catch(() => {}), loadNotesAndMedia().catch(() => {})]);
+  if (state.active) await loadLastSets(SESSIONS[state.active.type].items.map((i) => i.ex), state.active.id).catch(() => {});
+  flushOutbox();
+  render();
+}
+
+async function boot() {
+  if (!configured) return render();
+  const { data } = await sb.auth.getSession();
+  state.user = data.session?.user || null;
+  sb.auth.onAuthStateChange((_ev, session) => {
+    const had = !!state.user;
+    state.user = session?.user || null;
+    if (state.user && !had) afterLogin();
+    if (!state.user) render();
+  });
+  if (state.user) await afterLogin();
+  else render();
+}
+
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') {
+    const t = todayISO();
+    if (t !== state.today) { state.today = t; loadWeek().then(render).catch(() => {}); }
+    tickRest();
+  }
+});
+
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {});
+boot();
