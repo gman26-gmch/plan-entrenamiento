@@ -765,8 +765,19 @@ async function afterLogin() {
   render();
 }
 
+function handleAuthRedirectError() {
+  const h = new URLSearchParams(location.hash.slice(1));
+  const q = new URLSearchParams(location.search);
+  const code = h.get('error_code') || q.get('error_code');
+  if (!code) return;
+  history.replaceState(null, '', location.pathname);
+  if (code === 'otp_expired') toast('Ese enlace ya se usó. Tu cuenta ya está confirmada: entra con tu correo y contraseña.', 7000);
+  else toast('No se pudo completar el enlace: ' + (h.get('error_description') || q.get('error_description') || code).replace(/\+/g, ' '), 7000);
+}
+
 async function boot() {
   if (!configured) return render();
+  handleAuthRedirectError();
   const { data } = await sb.auth.getSession();
   state.user = data.session?.user || null;
   sb.auth.onAuthStateChange((_ev, session) => {
