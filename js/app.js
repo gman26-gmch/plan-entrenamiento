@@ -341,6 +341,7 @@ function sesionView() {
     <form class="card" data-form="finish">
       <h3>Terminar sesión</h3>
       <label>Esfuerzo global de la sesión (RPE 1–10)<input name="rpe" type="number" min="1" max="10" step="0.5" inputmode="decimal"></label>
+      <label>⚖️ Peso en la balanza del gym (opcional, antes de entrenar, sin zapatillas)<input name="weight_kg" type="number" step="0.1" inputmode="decimal" placeholder="Ej.: 79.4"></label>
       <label>¿Mareo, dolor u otra cosa?<textarea name="notes" rows="2" placeholder="Ej.: rodilla derecha 1/10 en extensión"></textarea></label>
       <button class="primary" type="submit">Terminar y guardar</button>
       <button type="button" class="danger" data-action="discard">Descartar sesión</button>
@@ -616,6 +617,8 @@ async function finishSession(form) {
     started_at: a.started_at, ended_at: new Date().toISOString(),
     rpe: num(fd.get('rpe')), notes: [fd.get('notes'), sessionChangesText()].filter(Boolean).join('\n') || null,
   });
+  const w = num(fd.get('weight_kg'));
+  if (w) await save('body_metrics', { id: uuid(), measured_at: a.started_at, weight_kg: w, fasted: false, notes: 'Balanza del gym, de noche, con ropa de gym (short y polo)' });
   state.active = null;
   saveActive();
   nativeCancel();

@@ -1,5 +1,5 @@
 // Service worker: la app abre aunque no haya señal en el gimnasio.
-const CACHE = 'plan-v10';
+const CACHE = 'plan-v11';
 const SHELL = [
   './', './index.html', './css/styles.css', './js/app.js', './js/plan.js', './js/logic.js', './js/config.js',
   './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png',
