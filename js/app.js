@@ -770,10 +770,15 @@ async function saveMeal(form) {
 async function analyzeMeal(id) {
   try {
     const { data, error } = await sb.functions.invoke('analizar-comida', { body: { meal_id: id } });
-    if (error || data?.error) throw new Error(data?.error || error.message);
+    if (error) {
+      let msg = error.message;
+      try { msg = (await error.context.json()).error || msg; } catch { /* */ }
+      throw new Error(msg);
+    }
+    if (data?.error) throw new Error(data.error);
     toast(`🍽 ${data.description} · ~${data.protein_g_est ?? '?'} g proteína`, 6000);
   } catch (e) {
-    toast('No se pudo analizar la foto ahora. Puedes reintentar desde Registro.', 5000);
+    toast('No se pudo analizar la foto: ' + (e.message || e), 7000);
     console.warn(e);
   }
   loadMealsToday();
