@@ -756,13 +756,27 @@ async function saveMeal(form) {
       const { error } = await sb.storage.from('media').upload(photo_path, blob, { contentType: 'image/jpeg' });
       if (error) throw error;
     }
-    await save('meals', { id: uuid(), meal_date: state.today, meal_type: fd.get('meal_type') || defaultMealType(), description: desc || null, photo_path });
-    toast('Comida guardada');
+    const mealId = uuid();
+    await save('meals', { id: mealId, meal_date: state.today, meal_type: fd.get('meal_type') || defaultMealType(), description: desc || null, photo_path });
+    toast(photo_path ? 'Comida guardada. Analizando la foto…' : 'Comida guardada');
     render();
+    if (photo_path) analyzeMeal(mealId);
   } catch (e) {
     toast('No se pudo guardar: ' + (e.message || e));
     btn.disabled = false; btn.textContent = 'Guardar comida';
   }
+}
+
+async function analyzeMeal(id) {
+  try {
+    const { data, error } = await sb.functions.invoke('analizar-comida', { body: { meal_id: id } });
+    if (error || data?.error) throw new Error(data?.error || error.message);
+    toast(`🍽 ${data.description} · ~${data.protein_g_est ?? '?'} g proteína`, 6000);
+  } catch (e) {
+    toast('No se pudo analizar la foto ahora. Puedes reintentar desde Registro.', 5000);
+    console.warn(e);
+  }
+  loadMealsToday();
 }
 
 function registroView() {
@@ -790,7 +804,7 @@ async function loadMealsToday() {
   const { data, error } = await sb.from('meals').select('*').eq('meal_date', state.today).order('created_at');
   if (error) { box.innerHTML = ''; return; }
   if (!data?.length) { box.innerHTML = '<p class="muted">Hoy aún no registras comidas.</p>'; return; }
-  box.innerHTML = `<p class="muted">Hoy:</p><ul class="meals">${data.map((m) => `<li><b>${esc(m.meal_type)}</b>: ${esc(m.description || (m.photo_path ? '' : '—'))}${m.protein_g_est ? ` <span class="muted">· ~${m.protein_g_est} g proteína</span>` : ''}${m.photo_path ? `<br><img class="thumb" data-media-path="${esc(m.photo_path)}" alt="">` : ''} <button class="x" data-action="del-meal" data-id="${m.id}" data-path="${esc(m.photo_path || '')}">✕</button></li>`).join('')}</ul>`;
+  box.innerHTML = `<p class="muted">Hoy:</p><ul class="meals">${data.map((m) => `<li><b>${esc(m.meal_type)}</b>: ${esc(m.description || (m.photo_path ? '' : '—'))}${m.protein_g_est ? ` <span class="muted">· ~${m.protein_g_est} g proteína</span>` : ''}${m.notes ? `<br><span class="muted">${esc(m.notes.replace(/ \(análisis automático.*\)$/, ''))}</span>` : ''}${m.photo_path ? `<br><img class="thumb" data-media-path="${esc(m.photo_path)}" alt="">` : ''}${m.photo_path && m.protein_g_est == null ? ` <button class="x" data-action="analyze-meal" data-id="${m.id}">🔍 Analizar</button>` : ''} <button class="x" data-action="del-meal" data-id="${m.id}" data-path="${esc(m.photo_path || '')}">✕</button></li>`).join('')}</ul>`;
   hydrateMedia(box);
 }
 
@@ -938,6 +952,7 @@ document.addEventListener('click', async (e) => {
     render(); loadExHistory(b.dataset.ex);
     return;
   }
+  if (a === 'analyze-meal') { toast('Analizando…'); analyzeMeal(b.dataset.id); return; }
   if (a === 'del-meal') {
     if (!confirm('¿Borrar esta comida?')) return;
     if (b.dataset.path) await sb.storage.from('media').remove([b.dataset.path]);
