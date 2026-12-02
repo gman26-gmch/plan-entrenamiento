@@ -111,31 +111,42 @@ export function suggestedForDay(iso, suegroDay = 'none') {
 // sessions: [{session_date, session_type}] · sports: [{log_date, sport}]
 export const WEEK_ORDER = ['piernasA', 'torsoA', 'torsoB', 'piernasB'];
 
-export function suggestToday(iso, sessions = [], sports = []) {
+export function suggestToday(iso, sessions = [], sports = [], dayOffs = []) {
   const wd = weekday(iso);
   const ws = weekStartISO(iso);
   const yest = addDays(iso, -1);
   const done = new Set(sessions.filter((s) => s.session_date >= ws && s.session_date <= iso).map((s) => s.session_type));
   const doneToday = sessions.find((s) => s.session_date === iso);
+  const offToday = dayOffs.find((d) => d.day === iso);
   const missing = WEEK_ORDER.filter((k) => !done.has(k));
   const legsYesterday = sessions.some((s) => s.session_date === yest && String(s.session_type).startsWith('piernas'));
   // La pichanga familiar del domingo es de mañana: el lunes en la noche ya hay ~34 h de descanso.
-  const lateGameYesterday = sports.some((p) => p.log_date === yest && p.sport !== 'Pichanga familiar');
-  const gameToday = sports.some((p) => p.log_date === iso);
+  const lateGameYesterday = sports.some((p) => p.log_date === yest && !/familiar|básquet \(solo/i.test(p.sport));
+  const gameToday = sports.some((p) => p.log_date === iso && !/básquet \(solo/i.test(p.sport));
   const tomorrowSunday = wd === 6;
 
   if (doneToday) return { keys: [], reason: `Hoy ya hiciste ${SESSION_LABELS[doneToday.session_type] || doneToday.session_type}. ¡Bien!`, missing };
+  if (offToday) return { keys: [], reason: `Hoy no vas al gym (${offToday.reason}). La semana se reacomoda sola.`, missing };
   if (wd === 0) return { keys: ['pichanga'], reason: 'Domingo de pichanga familiar.', missing };
 
   const legsBlocked = legsYesterday || lateGameYesterday || gameToday || tomorrowSunday;
   const why = legsYesterday ? 'ayer hiciste piernas' : lateGameYesterday ? 'ayer jugaste' : gameToday ? 'hoy ya jugaste' : tomorrowSunday ? 'mañana es la pichanga familiar' : '';
-  const options = missing.filter((k) => !(k.startsWith('piernas') && legsBlocked));
-  if (options.length) {
-    const skipped = missing.length !== options.length;
-    return { keys: [options[0]], reason: skipped ? `Toca torso porque ${why}.` : `Te falta${missing.length > 1 ? 'n' : ''} ${missing.length} sesión(es) esta semana.`, missing };
+  let options = missing.filter((k) => !(k.startsWith('piernas') && legsBlocked));
+  // Alternar: si la última sesión fue de torso, preferir piernas y al revés.
+  const lastGym = [...sessions].filter((s) => s.session_date < iso).sort((a, b) => (a.session_date < b.session_date ? 1 : -1))[0];
+  if (lastGym && options.length > 1) {
+    const lastLegs = String(lastGym.session_type).startsWith('piernas');
+    const alt = options.filter((k) => k.startsWith('piernas') !== lastLegs);
+    if (alt.length) options = [...alt, ...options.filter((k) => !alt.includes(k))];
   }
-  if (missing.length) return { keys: ['casa'], reason: `Solo te falta piernas, pero ${why}: mejor descanso o rutina en casa.`, missing };
-  return { keys: ['casa'], reason: 'Ya completaste las 4 sesiones de la semana. Descanso o rutina en casa.', missing };
+  const tuesday = wd === 2 ? ' Si hoy vas a la reunión, descansa: no pasa nada.' : '';
+  const saturday = wd === 6 ? ' En la mañana también puedes ir a tirar al aro.' : '';
+  if (options.length) {
+    const skipped = missing.length !== options.length && legsBlocked;
+    return { keys: [options[0]], reason: (skipped ? `Toca torso porque ${why}.` : `Te falta${missing.length > 1 ? 'n' : ''} ${missing.length} sesión(es) esta semana.`) + tuesday + saturday, missing };
+  }
+  if (missing.length) return { keys: ['casa'], reason: `Solo te falta piernas, pero ${why}: mejor descanso o rutina en casa.${saturday}`, missing };
+  return { keys: ['casa'], reason: `Ya completaste las 4 sesiones de la semana. Descanso o rutina en casa.${saturday}`, missing };
 }
 
 export function roundTo(x, step) {

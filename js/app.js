@@ -135,11 +135,13 @@ function updatePending() {
 async function loadWeek() {
   const ws = planPosition(state.today).weekStart;
   const from = addDays(ws, -1);
-  const [s, p, c] = await Promise.all([
+  const [s, p, c, d] = await Promise.all([
     sb.from('sessions').select('id,session_date,session_type,ended_at').gte('session_date', from).lte('session_date', addDays(ws, 6)).order('session_date'),
     sb.from('sport_logs').select('id,log_date,sport,rpe,minutes_active').gte('log_date', from).lte('log_date', addDays(ws, 6)).order('log_date'),
     sb.from('coach_notes').select('*').order('note_date', { ascending: false }).order('created_at', { ascending: false }).limit(1),
+    sb.from('day_status').select('*').gte('day', from).order('day'),
   ]);
+  state.dayOffs = d.data || [];
   state.coachNote = c.data?.[0] || null;
   state.recentSessions = s.data || [];
   state.recentSports = p.data || [];
@@ -240,7 +242,8 @@ function coachCard() {
 
 function hoyView() {
   const pos = planPosition(state.today);
-  const sugInfo = suggestToday(state.today, state.recentSessions, state.recentSports);
+  const sugInfo = suggestToday(state.today, state.recentSessions, state.recentSports, state.dayOffs || []);
+  const offToday = (state.dayOffs || []).find((x) => x.day === state.today);
   const sug = sugInfo.keys;
   const done = new Set(state.weekSessions.map((s) => s.session_type));
   let header;
@@ -280,6 +283,9 @@ function hoyView() {
     ${coachCard()}
     <p class="reason">${esc(sugInfo.reason)}</p>
     ${sugCards}
+    ${!offToday && !state.weekSessions.some((x) => x.session_date === state.today) ? `<details class="card"><summary>¿Hoy no vas al gym?</summary>
+      <div class="menu">${['Reunión', 'Trabajo hasta tarde', 'Cansado', 'Enfermo o con dolor', 'No traje ropa', 'Otro plan'].map((r) => `<button data-action="day-off" data-reason="${r}">${r}</button>`).join('')}</div></details>` : ''}
+    ${offToday ? `<p class="note">Hoy: sin gym (${esc(offToday.reason)}). <button class="link" data-action="day-off-undo" data-id="${offToday.id}">Deshacer</button></p>` : ''}
     <button class="photo-cta" data-action="tab" data-tab="registro">📷 Foto de lo que comiste</button>
     ${sportForm('¿Jugaste pichanga o algún deporte?')}
     <div class="card"><h3>Empezar otra sesión</h3>
@@ -714,7 +720,7 @@ function sportForm(title) {
   const sun = weekday(state.today) === 0;
   return `<form class="card" data-form="sport"><h3>${title}</h3>
     ${chips('when', [['hoy', 'Hoy'], ['ayer', 'Ayer']], 'hoy')}
-    <p class="lbl">¿Qué?</p>${chips('sport', [['Pichanga familiar', 'Familiar'], ['Pichanga con suegro', 'Suegro'], ['Pichanga', 'Otra pichanga'], ['Básquet', 'Básquet'], ['Vóley', 'Vóley']], sun ? 'Pichanga familiar' : '')}
+    <p class="lbl">¿Qué?</p>${chips('sport', [['Pichanga familiar', 'Pichanga familiar'], ['Pichanga', 'Otra pichanga'], ['Básquet (solo, tiros)', 'Básquet solo'], ['Básquet', 'Básquet partido'], ['Vóley', 'Vóley']], sun ? 'Pichanga familiar' : '')}
     <p class="lbl">Minutos jugando de verdad</p>${chips('minutes_active', [[20, '20'], [30, '30'], [45, '45'], [60, '60'], [90, '90']], '')}
     <p class="lbl">¿Qué tan duro? (1 suave · 10 al máximo)</p>${chips('rpe', [[5, '5'], [6, '6'], [7, '7'], [8, '8'], [9, '9'], [10, '10']], '')}
     <p class="lbl">Rodillas (dolor 0–10)</p>${chips('knees', [[0, '0'], [1, '1'], [2, '2'], [3, '3'], [4, '4'], [6, '5+']], 0)}
@@ -862,6 +868,17 @@ document.addEventListener('click', async (e) => {
   const a = b.dataset.action;
   if (a === 'tab') { state.tab = b.dataset.tab; state.exDetail = null; render(); window.scrollTo(0, 0); return; }
   if (a === 'start') return startSession(b.dataset.type);
+  if (a === 'day-off') {
+    const row = { id: uuid(), day: state.today, reason: b.dataset.reason };
+    state.dayOffs = [...(state.dayOffs || []), { ...row }];
+    render(); toast('Anotado. Mañana la app reacomoda la semana.');
+    await save('day_status', row);
+    return;
+  }
+  if (a === 'day-off-undo') {
+    state.dayOffs = (state.dayOffs || []).filter((x) => x.id !== b.dataset.id);
+    render(); await remove('day_status', b.dataset.id); return;
+  }
   if (a === 'menu') {
     const cur = state.menu;
     state.menu = cur && cur.orig === b.dataset.orig && cur.kind === b.dataset.kind ? null : { orig: b.dataset.orig, kind: b.dataset.kind };
