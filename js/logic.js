@@ -246,7 +246,7 @@ export function summaryText({ sessions, sets, sports, metrics, meals = [], from,
   for (const s of sessions) {
     const pos = planPosition(s.session_date);
     const dur = s.started_at && s.ended_at ? Math.round((new Date(s.ended_at) - new Date(s.started_at)) / 60000) : null;
-    lines.push(`\n${s.session_date} · ${SESSIONS[s.session_type]?.name || s.session_type} · ciclo ${pos.cycle} sem ${pos.weekInCycle}${dur ? ` · ${dur} min` : ''}${s.rpe ? ` · RPE ${s.rpe}` : ''}`);
+    lines.push(`\n${s.session_date} · ${SESSIONS[s.session_type]?.name || s.session_type} · ciclo ${pos.cycle} sem ${pos.weekInCycle}${dur ? ` · ${dur} min` : ''}${s.warmup_seconds != null ? ` · calentamiento ${formatClock(s.warmup_seconds)}` : ''}${s.rpe ? ` · RPE ${s.rpe}` : ''}`);
     const mine = sets.filter((x) => x.session_id === s.id).sort((a, b) => (a.created_at < b.created_at ? -1 : 1));
     const byEx = {};
     for (const x of mine) (byEx[x.exercise_id] ||= []).push(x);

@@ -135,3 +135,8 @@ th, td { text-align: left; padding: 6px 4px; border-bottom: 1px solid var(--line
 .rest-main span { max-width: none; display: block; }
 .rest-btns { flex: none; }
 .rest-btns button { min-width: 42px; padding: 10px 6px; }
+.warm.running { border-color: var(--warn); }
+.warm.ok { border-color: #245c3c; }
+.warm.short summary b { color: var(--warn); }
+#wu-clock { color: var(--warn); font-variant-numeric: tabular-nums; }
+#wu-clock.ok { color: var(--ok); }

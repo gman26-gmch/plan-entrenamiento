@@ -336,7 +336,7 @@ function sesionView() {
       <p class="muted small">Botones de abajo: −15 / +15 para ajustar, ✕ para quitarlo. Si quieres un descanso sin anotar serie:</p>
       <div class="presets">${[60, 90, 120, 150, 180].map((x) => `<button data-action="timer-start" data-s="${x}">${formatClock(x)}</button>`).join('')}</div>
     </details>
-    <details class="card"><summary>Calentamiento</summary><ul>${WARMUP.map((w) => `<li>${esc(w)}</li>`).join('')}</ul></details>
+    ${warmupCard()}
     ${items}
     <form class="card" data-form="finish">
       <h3>Terminar sesión</h3>
@@ -350,6 +350,37 @@ function sesionView() {
       <div class="rest-main"><span id="rest-label">Descanso</span><b id="rest-time">0:00</b></div>
       <div class="rest-btns"><button data-action="timer-add" data-s="-15">−15</button><button data-action="timer-add" data-s="15">+15</button><button data-action="timer-stop" aria-label="Parar">✕</button></div>
     </div>`;
+}
+
+const WARMUP_GOAL = 8 * 60; // mínimo recomendado: 5–8 min de cardio suave + movilidad
+function warmupCard() {
+  const a = state.active;
+  const w = a.warmup || {};
+  const items = WARMUP.map((t, i) => `<li><label><input type="checkbox" data-wu="${i}" ${w.items?.includes(i) ? 'checked' : ''}> ${esc(t)}</label></li>`).join('');
+  if (w.seconds != null) {
+    const ok = w.seconds >= WARMUP_GOAL;
+    return `<details class="card warm ${ok ? 'ok' : 'short'}"><summary><b>Calentamiento: ${formatClock(w.seconds)}</b> ${ok ? '✅ cumplido' : `⚠️ corto (meta ${formatClock(WARMUP_GOAL)})`}</summary>
+      <ul class="checks">${items}</ul><button class="link" data-action="wu-reset">Volver a medirlo</button></details>`;
+  }
+  if (w.start) {
+    return `<div class="card warm running"><h3>🔥 Calentando: <b id="wu-clock">0:00</b> <small>meta ${formatClock(WARMUP_GOAL)}</small></h3>
+      <ul class="checks">${items}</ul>
+      <button class="primary" data-action="wu-stop">✓ Terminé el calentamiento</button>
+      <p class="muted small">Si te olvidas de tocarlo, se cierra solo al guardar tu primera serie de trabajo.</p></div>`;
+  }
+  return `<div class="card warm"><h3>🔥 Calentamiento <small>meta ${formatClock(WARMUP_GOAL)} o más</small></h3>
+    <ul class="checks">${items}</ul>
+    <button class="primary" data-action="wu-start">▶ Empezar calentamiento</button>
+    <button class="link" data-action="wu-skip">No calenté hoy</button></div>`;
+}
+
+function stopWarmup() {
+  const w = state.active?.warmup;
+  if (!w?.start || w.seconds != null) return;
+  w.seconds = Math.round((Date.now() - w.start) / 1000);
+  saveActive();
+  if (w.seconds < WARMUP_GOAL) toast(`Calentaste ${formatClock(w.seconds)}. La próxima intenta llegar a ${formatClock(WARMUP_GOAL)}.`, 4500);
+  else toast(`Calentamiento cumplido: ${formatClock(w.seconds)} ✅`);
 }
 
 function setsFor(exId) {
@@ -511,6 +542,12 @@ function tickRest() {
       const h = Math.floor(secs / 3600);
       sc.textContent = h ? `${h}:${formatClock(secs % 3600).padStart(5, '0')}` : formatClock(secs);
     }
+    const wc = document.getElementById('wu-clock');
+    if (wc && a.warmup?.start && a.warmup.seconds == null) {
+      const ws = (Date.now() - a.warmup.start) / 1000;
+      wc.textContent = formatClock(ws);
+      wc.classList.toggle('ok', ws >= WARMUP_GOAL);
+    }
     const t = a.timer;
     if (!el) return;
     if (!t) { el.classList.add('hidden'); return; }
@@ -581,6 +618,7 @@ async function saveSet(form) {
     created_at: new Date().toISOString(),
   };
   if (ex.kind === 'reps' && row.rir == null && !row.is_warmup && !confirm('No marcaste el RIR. ¿Guardar igual?')) return;
+  if (!row.is_warmup) stopWarmup();
   state.active.sets.push(row);
   state.active.lastSetAt = Date.now();
   state.active.timer = { start: Date.now(), goal: it.rest, done: false };
@@ -615,6 +653,9 @@ async function finishSession(form) {
     id: a.id, session_date: a.date, session_type: a.type,
     cycle: planPosition(a.date).cycle, week: planPosition(a.date).weekInCycle,
     started_at: a.started_at, ended_at: new Date().toISOString(),
+    warmup_started_at: a.warmup?.start ? new Date(a.warmup.start).toISOString() : null,
+    warmup_seconds: a.warmup?.seconds ?? (a.warmup?.start ? Math.round((Date.now() - a.warmup.start) / 1000) : null),
+    warmup_items: a.warmup?.items?.length ? a.warmup.items.map((i) => WARMUP[i]).join(' | ') : null,
     rpe: num(fd.get('rpe')), notes: [fd.get('notes'), sessionChangesText()].filter(Boolean).join('\n') || null,
   });
   const w = num(fd.get('weight_kg'));
@@ -846,7 +887,7 @@ async function loadHistorial() {
       const byEx = {};
       for (const x of mine.sort((a, b) => (a.created_at < b.created_at ? -1 : 1))) (byEx[x.exercise_id] ||= []).push(x);
       const dur = s.started_at && s.ended_at ? Math.round((new Date(s.ended_at) - new Date(s.started_at)) / 60000) : null;
-      return `<details class="card"><summary><b>${shortDate(s.session_date)}</b> · ${SESSION_LABELS[s.session_type] || esc(s.session_type)}${dur ? ` · ${dur} min` : ''}${s.rpe ? ` · RPE ${s.rpe}` : ''}</summary>
+      return `<details class="card"><summary><b>${shortDate(s.session_date)}</b> · ${SESSION_LABELS[s.session_type] || esc(s.session_type)}${dur ? ` · ${dur} min` : ''}${s.warmup_seconds != null ? ` · calent. ${formatClock(s.warmup_seconds)} ${s.warmup_seconds >= WARMUP_GOAL ? '✅' : '⚠️'}` : ''}${s.rpe ? ` · RPE ${s.rpe}` : ''}</summary>
         <ul>${Object.entries(byEx).map(([e, arr]) => `<li><b>${esc(EXERCISES[e]?.name || e)}</b>: ${arr.map((x) => esc(formatSet(x, EXERCISES[e] || { unit: '', kind: 'reps' }))).join(' | ')}</li>`).join('')}</ul>
         ${s.notes ? `<p class="note">${esc(s.notes)}</p>` : ''}
         <button class="x" data-action="del-session" data-id="${s.id}">Borrar sesión</button></details>`;
@@ -901,6 +942,10 @@ document.addEventListener('click', async (e) => {
     state.dayOffs = (state.dayOffs || []).filter((x) => x.id !== b.dataset.id);
     render(); await remove('day_status', b.dataset.id); return;
   }
+  if (a === 'wu-start') { state.active.warmup = { ...(state.active.warmup || {}), start: Date.now(), seconds: null }; saveActive(); render(); return; }
+  if (a === 'wu-stop') { stopWarmup(); render(); return; }
+  if (a === 'wu-skip') { state.active.warmup = { ...(state.active.warmup || {}), start: null, seconds: 0 }; saveActive(); render(); return; }
+  if (a === 'wu-reset') { state.active.warmup = { items: state.active.warmup?.items || [] }; saveActive(); render(); return; }
   if (a === 'menu') {
     const cur = state.menu;
     state.menu = cur && cur.orig === b.dataset.orig && cur.kind === b.dataset.kind ? null : { orig: b.dataset.orig, kind: b.dataset.kind };
@@ -988,6 +1033,14 @@ document.addEventListener('change', (e) => {
   }
   const pe = e.target.dataset?.photoEx;
   if (pe && e.target.files?.[0]) { uploadMediaFile(pe, e.target.files[0], null).then(() => render()); return; }
+  if (e.target.dataset?.wu != null && state.active) {
+    const i = Number(e.target.dataset.wu);
+    const w = (state.active.warmup ||= {});
+    w.items = (w.items || []).filter((x) => x !== i);
+    if (e.target.checked) w.items.push(i);
+    saveActive();
+    return;
+  }
   const k = e.target.dataset?.check;
   if (k) { if (e.target.checked) localStorage.setItem(k, '1'); else localStorage.removeItem(k); }
 });
