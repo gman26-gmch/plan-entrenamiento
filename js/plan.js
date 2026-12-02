@@ -272,6 +272,65 @@ export const EXERCISES = {
   },
 };
 
+// ---------- Reemplazos (cuando la máquina está ocupada o no se puede) ----------
+const ALT_EXERCISES = {
+  sentadilla_salto: { name: 'Sentadilla con salto (peso corporal)', unit: 'reps', inc: 1, kind: 'reps', bodyweight: true, cues: ['Pies al ancho de hombros; bajas a media sentadilla y saltas lo más alto posible.', 'Aterriza suave, rodillas alineadas con los pies.', 'Necesita poco espacio: puedes hacerlo junto a la máquina.'] },
+  curl_femoral_excentrico: { name: 'Curl femoral acostado: subes con 2, bajas con 1', unit: 'lb', inc: 5, kind: 'reps', cues: ['Sube con las dos piernas.', 'Suelta una y baja con la otra en 4 segundos.', 'Alterna la pierna. Reemplaza al nórdico sin necesitar compañero.', 'Usa más o menos la mitad del peso de tu curl femoral normal.'] },
+  pantorrilla_prensa: { name: 'Pantorrilla en la prensa', unit: 'kg/lado', inc: 5, kind: 'reps', cues: ['Solo las puntas en el borde de la plataforma, rodillas casi estiradas (sin bloquear).', 'Empuja con las puntas y baja estirando bien.', 'No sueltes los seguros de la prensa.'] },
+  hack_squat: { name: 'Hack squat / sentadilla en máquina', unit: 'kg/lado', inc: 5, kind: 'reps', cues: ['Espalda pegada al respaldo.', 'Baja controlado hasta donde la espalda no se despegue.', 'Empuja con todo el pie.'] },
+  sentadilla_goblet: { name: 'Sentadilla goblet con mancuerna', unit: 'kg', inc: 2, kind: 'reps', cues: ['Mancuerna pegada al pecho, codos abajo.', 'Baja entre las piernas con la espalda recta.', 'Rodillas siguen la línea de los pies.'] },
+  sentadilla_smith: { name: 'Sentadilla en Smith', unit: 'kg/lado', inc: 5, kind: 'reps', cues: ['Pies un poco adelante de la barra.', 'Baja con la espalda recta hasta donde no duela la rodilla.', 'Pon los topes de seguridad.'] },
+  rumano_mancuernas: { name: 'Peso muerto rumano con mancuernas', unit: 'kg/mano', inc: 2, kind: 'reps', cues: ['Mancuernas pegadas a los muslos.', 'Cadera hacia atrás, rodillas apenas flexionadas.', 'Baja hasta sentir el estirón atrás del muslo y sube empujando la cadera.'] },
+  press_banca_mancuernas: { name: 'Press banca con mancuernas', unit: 'kg/mano', inc: 2, kind: 'reps', cues: ['Omóplatos juntos, pies firmes.', 'Baja las mancuernas a los lados del pecho, codos a 45–60°.', 'Sube sin chocarlas.'] },
+  jalon_supino: { name: 'Jalón al pecho con agarre supino cerrado', unit: 'kg', inc: 2.5, kind: 'reps', cues: ['Palmas hacia ti, manos al ancho de hombros.', 'Lleva la barra a la parte alta del pecho, codos hacia abajo.', 'Sube controlado.'] },
+  remo_mancuerna: { name: 'Remo con mancuerna a una mano', unit: 'kg', inc: 2, kind: 'reps', cues: ['Rodilla y mano del mismo lado apoyadas en el banco.', 'Lleva la mancuerna a la cadera, codo pegado.', 'Espalda recta, sin girar el torso.'] },
+  press_hombros_maquina: { name: 'Press de hombros en máquina', unit: 'kg', inc: 2.5, kind: 'reps', cues: ['Espalda pegada al respaldo.', 'Agarres a la altura de las orejas.', 'Sin dolor en el hombro derecho.'] },
+  pajaros_maquina: { name: 'Aperturas inversas en máquina (pec deck al revés)', unit: 'kg', inc: 2.5, kind: 'reps', cues: ['Pecho contra el respaldo.', 'Abre los brazos hacia atrás juntando los omóplatos.', 'Regresa lento.'] },
+  press_inclinado_maquina: { name: 'Press inclinado en máquina o Smith', unit: 'kg', inc: 2.5, kind: 'reps', cues: ['Banco a 30°.', 'Baja a la parte alta del pecho.', 'Omóplatos juntos.'] },
+  laterales_polea: { name: 'Elevación lateral en polea', unit: 'kg', inc: 1.25, kind: 'reps', cues: ['Polea baja, tomas con la mano contraria.', 'Sube hasta la altura del hombro.', 'Lento y sin impulso.'] },
+  curl_polea: { name: 'Curl de bíceps en polea', unit: 'kg', inc: 2.5, kind: 'reps', cues: ['Codos fijos a los lados.', 'Sube y aprieta 1 segundo.', 'Baja lento.'] },
+  pushdown_barra: { name: 'Pushdown de tríceps con barra', unit: 'lb', inc: 5, kind: 'reps', cues: ['Codos fijos a los lados.', 'Empuja hasta estirar los brazos.', 'Sube hasta 90°.'] },
+  hip_thrust_barra: { name: 'Hip thrust con barra', unit: 'kg/lado', inc: 5, kind: 'reps', cues: ['Espalda alta apoyada en el banco, barra sobre la cadera con almohadilla.', 'Toma aire y suéltalo arriba: no aguantes varias reps sin respirar.', 'Arriba aprieta glúteos 1 segundo.'] },
+  puente_gluteo: { name: 'Puente de glúteo con mancuerna', unit: 'kg', inc: 2, kind: 'reps', cues: ['Acostado, pies apoyados, mancuerna sobre la cadera.', 'Sube apretando glúteos.', 'Respira en cada repetición.'] },
+  zancada: { name: 'Zancadas caminando con mancuernas', unit: 'kg/mano', inc: 2, kind: 'reps', cues: ['Paso largo, baja vertical.', 'Rodilla de adelante alineada con el pie.', 'Anota las reps por pierna.'] },
+  curl_femoral_sentado: { name: 'Curl femoral sentado', unit: 'lb', inc: 5, kind: 'reps', cues: ['Ajusta la almohadilla sobre los tobillos.', 'Baja lento (2–3 s).'] },
+  abduccion_banda: { name: 'Abducción con banda', unit: 'reps', inc: 1, kind: 'reps', bodyweight: true, cues: ['Banda sobre las rodillas.', 'Acostado de lado o de pie, abre la pierna sin girar la cadera.', 'Lento y controlado.'] },
+  aduccion_maquina: { name: 'Aducción de cadera en máquina (cerrar piernas)', unit: 'lb', inc: 10, kind: 'reps', cues: ['Espalda apoyada.', 'Cierra las piernas y aguanta 1 segundo.', 'Abre lento.'] },
+};
+Object.assign(EXERCISES, ALT_EXERCISES);
+
+// Para cada ejercicio, con qué se puede reemplazar
+export const ALTERNATIVES = {
+  press_banca: ['press_banca_mancuernas', 'chest_press_maquina'],
+  dominada_supina: ['jalon_supino', 'jalon_abierto'],
+  remo_pecho_apoyado: ['remo_mancuerna', 'remo_polea_sentado'],
+  press_hombros_mancuerna: ['press_hombros_maquina'],
+  face_pull: ['pajaros_maquina'],
+  colgado_barra: ['paseo_granjero'],
+  press_inclinado_mancuerna: ['press_inclinado_maquina', 'press_banca_mancuernas'],
+  jalon_abierto: ['jalon_supino', 'dominada_supina'],
+  chest_press_maquina: ['press_banca_mancuernas'],
+  remo_polea_sentado: ['remo_mancuerna', 'remo_pecho_apoyado'],
+  elevaciones_laterales: ['laterales_polea'],
+  curl_alterno: ['curl_polea'],
+  pushdown_cuerda: ['pushdown_barra'],
+  paseo_granjero: ['colgado_barra'],
+  salto_cajon: ['sentadilla_salto', 'salto_vertical'],
+  sentadilla: ['sentadilla_smith', 'hack_squat'],
+  peso_muerto_rumano: ['rumano_mancuernas'],
+  prensa: ['hack_squat', 'sentadilla_goblet'],
+  curl_nordico: ['curl_femoral_excentrico', 'curl_femoral_sentado'],
+  extension_rodilla: ['sentadilla_goblet'],
+  pantorrilla_smith: ['pantorrilla_sentado', 'pantorrilla_prensa'],
+  salto_vertical: ['sentadilla_salto'],
+  hip_thrust_maquina: ['hip_thrust_barra', 'puente_gluteo'],
+  bulgara: ['zancada'],
+  curl_femoral_acostado: ['curl_femoral_sentado'],
+  abduccion_cadera: ['abduccion_banda'],
+  pantorrilla_sentado: ['pantorrilla_prensa', 'pantorrilla_smith'],
+  copenhague: ['aduccion_maquina'],
+};
+
 // Sesiones. sets/reps base del ciclo 1.
 // start: carga para arrancar si no hay registro previo.
 export const SESSIONS = {

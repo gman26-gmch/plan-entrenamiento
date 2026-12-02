@@ -1,7 +1,7 @@
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js';
 import {
-  EXERCISES, SESSIONS, WARMUP, HOME_ROUTINE, PREGAME_WARMUP, SESSION_LABELS, CYCLES, WEEK_TYPES,
+  EXERCISES, SESSIONS, ALTERNATIVES, WARMUP, HOME_ROUTINE, PREGAME_WARMUP, SESSION_LABELS, CYCLES, WEEK_TYPES,
 } from './plan.js';
 import {
   todayISO, addDays, planPosition, prescription, suggestToday, progression, formatClock,
@@ -280,6 +280,7 @@ function hoyView() {
     ${coachCard()}
     <p class="reason">${esc(sugInfo.reason)}</p>
     ${sugCards}
+    <button class="photo-cta" data-action="tab" data-tab="registro">📷 Foto de lo que comiste</button>
     ${sportForm('¿Jugaste pichanga o algún deporte?')}
     <div class="card"><h3>Empezar otra sesión</h3>
       <div class="grid2">${Object.entries(SESSIONS).map(([k, s]) => `<button data-action="start" data-type="${k}" class="${done.has(k) ? 'done' : ''}">${s.name}${done.has(k) ? ' ✓' : ''}</button>`).join('')}</div>
@@ -292,8 +293,19 @@ function hoyView() {
 // ---------------------------------------------------------------- Sesión
 function currentPrescription() {
   if (!state.active) return null;
-  return prescription(state.active.type, planPosition(state.active.date));
+  const pr = prescription(state.active.type, planPosition(state.active.date));
+  const swaps = state.active.swaps || {};
+  const skipped = state.active.skipped || {};
+  pr.items = pr.items.map((it) => {
+    const orig = it.ex;
+    const alt = swaps[orig];
+    const base = alt ? { ...it, ex: alt, exercise: EXERCISES[alt], start: null, swappedFrom: orig } : it;
+    return { ...base, orig, skipped: skipped[orig] || null };
+  });
+  return pr;
 }
+
+const SKIP_REASONS = ['Máquina ocupada', 'No hay espacio', 'Estoy solo', 'Molestia o dolor', 'Sin tiempo'];
 
 function sesionView() {
   if (!state.active) {
@@ -307,9 +319,17 @@ function sesionView() {
     <header class="top"><h1>${pr.name} <small>${pr.subtitle}</small></h1>
       <p class="muted">${prettyDate(state.active.date)} · ciclo ${pos.cycle}, semana ${pos.weekInCycle} (${pos.weekType.name})</p>
       <p class="clock">⏱ En el gym: <b id="session-clock">0:00</b> <span class="muted small">desde las ${new Date(state.active.started_at).toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit' })}</span></p></header>
-    <div class="card"><h3>Cronómetro de descanso</h3>
+    <details class="card help" ${state.active.sets.length ? '' : 'open'}><summary><b>¿Cómo funciona el cronómetro?</b></summary>
+      <ol class="steps">
+        <li><b>Haces la serie.</b></li>
+        <li><b>Anotas</b> reps y RIR y tocas <b>Guardar serie</b>.</li>
+        <li><b>El descanso empieza solo</b>: abajo aparece la cuenta regresiva (por ejemplo 3:00 → 0:00).</li>
+        <li>Al llegar a 0 <b>suena y vibra</b> y dice <b>“¡A la serie!”</b>. Haz la siguiente serie.</li>
+        <li>No tienes que pararlo: cuando guardas la siguiente serie, se reinicia solo y anota cuánto descansaste.</li>
+      </ol>
+      <p class="muted small">Botones de abajo: −15 / +15 para ajustar, ✕ para quitarlo. Si quieres un descanso sin anotar serie:</p>
       <div class="presets">${[60, 90, 120, 150, 180].map((x) => `<button data-action="timer-start" data-s="${x}">${formatClock(x)}</button>`).join('')}</div>
-      <p class="muted small">Arranca solo al guardar cada serie, con el descanso de ese ejercicio. Suena y vibra al terminar.</p></div>
+    </details>
     <details class="card"><summary>Calentamiento</summary><ul>${WARMUP.map((w) => `<li>${esc(w)}</li>`).join('')}</ul></details>
     ${items}
     <form class="card" data-form="finish">
@@ -335,10 +355,12 @@ function exerciseCard(it, idx) {
   const work = mine.filter((s) => !s.is_warmup);
   const last = state.lastByEx[it.ex];
   const lastPos = last ? planPosition(last.date) : null;
-  const lastTarget = last ? prescription(EX_SESSION[it.ex], lastPos).items.find((x) => x.ex === it.ex).rir : null;
+  const lastTarget = !last ? null : EX_SESSION[it.ex]
+    ? prescription(EX_SESSION[it.ex], lastPos).items.find((x) => x.ex === it.ex).rir
+    : Math.max(2, lastPos.weekType.rir);
   const prog = progression(it, last?.sets, lastTarget);
   const open = state.openEx === it.ex;
-  const complete = work.length >= it.sets;
+  const complete = work.length >= it.sets || !!it.skipped;
   const lastLoadHere = mine.length ? mine[mine.length - 1].load : null;
   const preLoad = lastLoadHere ?? prog.nextLoad ?? '';
   const repsLabel = ex.kind === 'time' ? `${it.repMin}–${it.repMax} s` : ex.kind === 'carry' ? `${it.repMin}–${it.repMax} m` : ex.kind === 'jump' ? `${it.repMin} saltos` : `${it.repMin}${it.repMax !== it.repMin ? '–' + it.repMax : ''} reps`;
@@ -347,20 +369,37 @@ function exerciseCard(it, idx) {
   <section class="card ex ${complete ? 'complete' : ''}">
     <button class="ex-head" data-action="toggle-ex" data-ex="${it.ex}">
       <span class="n">${idx + 1}</span>
-      <span class="t">${ex.main ? '★ ' : ''}${esc(ex.name)}<small>${it.sets} × ${repsLabel} · ${it.rirText} · desc. ${formatClock(it.rest)}</small></span>
-      <span class="c">${work.length}/${it.sets}${complete ? ' ✓' : ''}</span>
+      <span class="t">${ex.main ? '★ ' : ''}${esc(ex.name)}<small>${it.swappedFrom ? `en lugar de ${esc(EXERCISES[it.swappedFrom].name)} · ` : ''}${it.sets} × ${repsLabel} · ${it.rirText} · desc. ${formatClock(it.rest)}</small></span>
+      <span class="c">${it.skipped ? 'saltado' : `${work.length}/${it.sets}${complete ? ' ✓' : ''}`}</span>
     </button>
     ${open ? `
     <div class="ex-body">
+      ${toolsRow(it)}
+      ${it.skipped ? `<p class="note">No lo hiciste: ${esc(it.skipped)}. <button class="link" data-action="unskip" data-orig="${it.orig}">Deshacer</button></p>` : ''}
       <p class="sug ${prog.action}">${esc(prog.text)}</p>
       ${last ? `<p class="muted small">Última vez (${shortDate(last.date)}): ${last.sets.filter((s) => !s.is_warmup).map((s) => esc(formatSet(s, ex))).join(' | ')}</p>` : ''}
       ${state.notes[it.ex] ? `<p class="note">📝 ${esc(state.notes[it.ex])}</p>` : ''}
       ${mediaStrip(it.ex)}
       <details><summary>Cómo se hace</summary><ul class="cues">${ex.cues.map((c) => `<li>${esc(c)}</li>`).join('')}</ul></details>
       ${mine.length ? `<ol class="sets">${mine.map((s) => `<li>${esc(formatSet(s, ex))} <button class="x" data-action="del-set" data-id="${s.id}" aria-label="Borrar">✕</button></li>`).join('')}</ol>` : ''}
-      ${setForm(it, ex, preLoad)}
+      ${it.skipped ? '' : setForm(it, ex, preLoad)}
     </div>` : ''}
   </section>`;
+}
+
+function toolsRow(it) {
+  const orig = it.orig;
+  const alts = [orig, ...(ALTERNATIVES[orig] || [])].filter((a) => a !== it.ex);
+  const video = `https://www.youtube.com/results?search_query=${encodeURIComponent(EXERCISES[it.ex].name + ' técnica correcta')}`;
+  const menu = state.menu?.orig === orig ? state.menu.kind : null;
+  return `<div class="tools">
+      ${alts.length ? `<button data-action="menu" data-kind="swap" data-orig="${orig}" class="${menu === 'swap' ? 'on' : ''}">🔁 Cambiar</button>` : ''}
+      <button data-action="menu" data-kind="skip" data-orig="${orig}" class="${menu === 'skip' ? 'on' : ''}">⏭ No lo hice</button>
+      <label class="btn">📷 Foto<input type="file" accept="image/*,video/*" capture="environment" data-photo-ex="${it.ex}" hidden></label>
+      <a class="btn" href="${video}" target="_blank" rel="noopener">▶ Video</a>
+    </div>
+    ${menu === 'swap' ? `<div class="menu"><p class="muted small">¿Con qué lo reemplazas hoy?</p>${alts.map((a) => `<button data-action="swap" data-orig="${orig}" data-alt="${a}">${esc(EXERCISES[a].name)}${a === orig ? ' (el original)' : ''}</button>`).join('')}</div>` : ''}
+    ${menu === 'skip' ? `<div class="menu"><p class="muted small">¿Por qué no lo hiciste?</p>${SKIP_REASONS.map((r) => `<button data-action="skip" data-orig="${orig}" data-reason="${esc(r)}">${esc(r)}</button>`).join('')}</div>` : ''}`;
 }
 
 function setForm(it, ex, preLoad) {
@@ -474,11 +513,11 @@ function tickRest() {
     const label = document.getElementById('rest-label');
     const time = document.getElementById('rest-time');
     if (left > 0) {
-      label.textContent = 'Descanso';
+      label.textContent = t.next ? `Descansa · sigue: ${t.next}` : 'Descansa';
       time.textContent = formatClock(Math.ceil(left));
       el.classList.remove('ready');
     } else {
-      label.textContent = '¡A la serie!';
+      label.textContent = t.next ? `¡A la serie! ${t.next}` : '¡A la serie!';
       time.textContent = '+' + formatClock(-left);
       el.classList.add('ready');
       if (!t.done) { t.done = true; saveActive(); beep(); navigator.vibrate?.([300, 150, 300, 150, 300]); }
@@ -540,15 +579,26 @@ async function saveSet(form) {
   state.active.timer = { start: Date.now(), goal: it.rest, done: false };
   nativeSchedule(Date.now() + it.rest * 1000);
   const workDone = setsFor(exId).filter((s) => !s.is_warmup).length;
+  let nextLabel = `${ex.name}, serie ${workDone + 1}`;
   if (workDone >= it.sets) {
     const items = currentPrescription().items;
-    const next = items.find((i) => setsFor(i.ex).filter((s) => !s.is_warmup).length < i.sets);
-    if (next) state.openEx = next.ex;
+    const next = items.find((i) => !i.skipped && setsFor(i.ex).filter((s) => !s.is_warmup).length < i.sets);
+    if (next) { state.openEx = next.ex; nextLabel = `${next.exercise.name}, serie ${setsFor(next.ex).filter((s) => !s.is_warmup).length + 1}`; }
+    else nextLabel = 'terminar la sesión';
   }
+  state.active.timer.next = nextLabel;
   saveActive();
   render();
   if (row.pain != null && row.pain >= 3) toast('Dolor 3/10 o más: baja carga o rango. Si sube serie a serie, para.', 4500);
   await save('sets', row);
+}
+
+function sessionChangesText() {
+  const a = state.active;
+  const parts = [];
+  for (const [o, alt] of Object.entries(a.swaps || {})) parts.push(`Cambió ${EXERCISES[o].name} por ${EXERCISES[alt].name}`);
+  for (const [o, r] of Object.entries(a.skipped || {})) parts.push(`No hizo ${EXERCISES[o].name} (${r})`);
+  return parts.join('. ');
 }
 
 async function finishSession(form) {
@@ -558,7 +608,7 @@ async function finishSession(form) {
     id: a.id, session_date: a.date, session_type: a.type,
     cycle: planPosition(a.date).cycle, week: planPosition(a.date).weekInCycle,
     started_at: a.started_at, ended_at: new Date().toISOString(),
-    rpe: num(fd.get('rpe')), notes: fd.get('notes') || null,
+    rpe: num(fd.get('rpe')), notes: [fd.get('notes'), sessionChangesText()].filter(Boolean).join('\n') || null,
   });
   state.active = null;
   saveActive();
@@ -626,13 +676,18 @@ async function compressImage(file, max = 1280) {
 }
 
 async function uploadMedia(form) {
-  const exId = form.dataset.ex;
   const fd = new FormData(form);
-  let file = fd.get('file');
-  if (!file || !file.size) return;
-  if (file.size > 50 * 1024 * 1024) { toast('El archivo pasa de 50 MB. Usa un video más corto.'); return; }
   const btn = form.querySelector('button');
   btn.disabled = true; btn.textContent = 'Subiendo…';
+  await uploadMediaFile(form.dataset.ex, fd.get('file'), fd.get('caption') || null);
+  render();
+  loadExHistory(form.dataset.ex);
+}
+
+async function uploadMediaFile(exId, file, caption) {
+  if (!file || !file.size) return;
+  if (file.size > 50 * 1024 * 1024) { toast('El archivo pasa de 50 MB. Usa un video más corto.'); return; }
+  toast('Subiendo…');
   try {
     const isVideo = file.type.startsWith('video');
     const blob = isVideo ? file : await compressImage(file);
@@ -640,7 +695,7 @@ async function uploadMedia(form) {
     const path = `${state.user.id}/${exId}/${Date.now()}.${ext}`;
     const { error } = await sb.storage.from('media').upload(path, blob, { contentType: isVideo ? file.type : 'image/jpeg' });
     if (error) throw error;
-    const row = { id: uuid(), user_id: state.user.id, exercise_id: exId, path, mime: isVideo ? file.type : 'image/jpeg', caption: fd.get('caption') || null };
+    const row = { id: uuid(), user_id: state.user.id, exercise_id: exId, path, mime: isVideo ? file.type : 'image/jpeg', caption };
     const { error: e2 } = await sb.from('exercise_media').insert(row);
     if (e2) throw e2;
     (state.media[exId] ||= []).push(row);
@@ -648,8 +703,6 @@ async function uploadMedia(form) {
   } catch (e) {
     toast('No se pudo subir: ' + (e.message || e));
   }
-  render();
-  loadExHistory(exId);
 }
 
 // ---------------------------------------------------------------- Registro (deporte y cuerpo)
@@ -670,11 +723,48 @@ function sportForm(title) {
     <button class="primary" type="submit">Guardar</button></form>`;
 }
 
+function defaultMealType() {
+  const h = new Date().getHours();
+  if (h < 10) return 'Desayuno';
+  if (h < 12) return 'Media mañana';
+  if (h < 16) return 'Almuerzo';
+  if (h < 19) return 'Lonche';
+  return 'Cena';
+}
+
+async function saveMeal(form) {
+  const fd = new FormData(form);
+  const file = fd.get('photo');
+  const desc = (fd.get('description') || '').trim();
+  if (!(file && file.size) && !desc) { toast('Toma la foto de tu comida'); return; }
+  const btn = form.querySelector('button[type=submit]');
+  btn.disabled = true; btn.textContent = 'Guardando…';
+  try {
+    let photo_path = null;
+    if (file && file.size) {
+      const blob = await compressImage(file, 1280);
+      photo_path = `${state.user.id}/comidas/${Date.now()}.jpg`;
+      const { error } = await sb.storage.from('media').upload(photo_path, blob, { contentType: 'image/jpeg' });
+      if (error) throw error;
+    }
+    await save('meals', { id: uuid(), meal_date: state.today, meal_type: fd.get('meal_type') || defaultMealType(), description: desc || null, photo_path });
+    toast('Comida guardada');
+    render();
+  } catch (e) {
+    toast('No se pudo guardar: ' + (e.message || e));
+    btn.disabled = false; btn.textContent = 'Guardar comida';
+  }
+}
+
 function registroView() {
   return `<h1>Registro</h1>
-  <div class="card"><h3>Comidas</h3>
-    <p class="muted small">Mándale la foto de tu comida a Claude en el chat del proyecto. Él la analiza y la anota aquí.</p>
-    <div id="meals-today" class="small"></div></div>
+  <form class="card" data-form="meal" id="comida"><h3>📷 Comida</h3>
+    ${chips('meal_type', ['Desayuno', 'Media mañana', 'Almuerzo', 'Lonche', 'Cena', 'Snack'].map((t) => [t, t]), defaultMealType())}
+    <label class="btn big-file">📷 Tomar o elegir foto<input type="file" name="photo" accept="image/*" capture="environment" hidden></label>
+    <p class="muted small" id="photo-name">Solo la foto basta. Si quieres, añade una nota.</p>
+    <input name="description" placeholder="Nota (opcional): ej. menú del trabajo">
+    <button class="primary" type="submit">Guardar comida</button>
+    <div id="meals-today" class="small"></div></form>
   ${sportForm('Pichanga / deporte')}
   <form class="card" data-form="metric"><h3>Peso y cintura</h3>
     <div class="row"><label>Peso (kg)<input name="weight_kg" type="number" step="0.1" inputmode="decimal"></label>
@@ -691,7 +781,7 @@ async function loadMealsToday() {
   const { data, error } = await sb.from('meals').select('*').eq('meal_date', state.today).order('created_at');
   if (error) { box.innerHTML = ''; return; }
   if (!data?.length) { box.innerHTML = '<p class="muted">Hoy aún no registras comidas.</p>'; return; }
-  box.innerHTML = `<p class="muted">Hoy:</p><ul class="meals">${data.map((m) => `<li><b>${esc(m.meal_type)}</b>: ${esc(m.description || '')}${m.protein_g_est ? ` <span class="muted">· ~${m.protein_g_est} g proteína</span>` : ''} <button class="x" data-action="del-meal" data-id="${m.id}" data-path="${esc(m.photo_path || '')}">✕</button></li>`).join('')}</ul>`;
+  box.innerHTML = `<p class="muted">Hoy:</p><ul class="meals">${data.map((m) => `<li><b>${esc(m.meal_type)}</b>: ${esc(m.description || (m.photo_path ? '' : '—'))}${m.protein_g_est ? ` <span class="muted">· ~${m.protein_g_est} g proteína</span>` : ''}${m.photo_path ? `<br><img class="thumb" data-media-path="${esc(m.photo_path)}" alt="">` : ''} <button class="x" data-action="del-meal" data-id="${m.id}" data-path="${esc(m.photo_path || '')}">✕</button></li>`).join('')}</ul>`;
   hydrateMedia(box);
 }
 
@@ -772,6 +862,28 @@ document.addEventListener('click', async (e) => {
   const a = b.dataset.action;
   if (a === 'tab') { state.tab = b.dataset.tab; state.exDetail = null; render(); window.scrollTo(0, 0); return; }
   if (a === 'start') return startSession(b.dataset.type);
+  if (a === 'menu') {
+    const cur = state.menu;
+    state.menu = cur && cur.orig === b.dataset.orig && cur.kind === b.dataset.kind ? null : { orig: b.dataset.orig, kind: b.dataset.kind };
+    render(); return;
+  }
+  if (a === 'swap') {
+    const { orig, alt } = b.dataset;
+    state.active.swaps ||= {};
+    if (alt === orig) delete state.active.swaps[orig]; else state.active.swaps[orig] = alt;
+    state.menu = null; state.openEx = alt; saveActive(); render();
+    await loadLastSets([alt], state.active.id).catch(() => {});
+    render(); return;
+  }
+  if (a === 'skip') {
+    state.active.skipped ||= {};
+    state.active.skipped[b.dataset.orig] = b.dataset.reason;
+    state.menu = null;
+    const next = currentPrescription().items.find((i) => !i.skipped && setsFor(i.ex).filter((s) => !s.is_warmup).length < i.sets);
+    state.openEx = next?.ex || null;
+    saveActive(); render(); return;
+  }
+  if (a === 'unskip') { delete state.active.skipped?.[b.dataset.orig]; saveActive(); render(); return; }
   if (a === 'timer-start') { startTimer(Number(b.dataset.s)); return; }
   if (a === 'timer-add' && state.active?.timer) {
     const t = state.active.timer;
@@ -830,6 +942,12 @@ document.addEventListener('click', async (e) => {
 });
 
 document.addEventListener('change', (e) => {
+  if (e.target.name === 'photo' && e.target.closest('form[data-form=meal]')) {
+    const n = document.getElementById('photo-name');
+    if (n && e.target.files?.[0]) n.textContent = '✅ Foto lista. Toca "Guardar comida".';
+  }
+  const pe = e.target.dataset?.photoEx;
+  if (pe && e.target.files?.[0]) { uploadMediaFile(pe, e.target.files[0], null).then(() => render()); return; }
   const k = e.target.dataset?.check;
   if (k) { if (e.target.checked) localStorage.setItem(k, '1'); else localStorage.removeItem(k); }
 });
@@ -857,6 +975,7 @@ document.addEventListener('submit', async (e) => {
     return;
   }
   if (kind === 'media') return uploadMedia(f);
+  if (kind === 'meal') return saveMeal(f);
   if (kind === 'sport') {
     if (!fd.get('sport')) { toast('Elige qué jugaste'); return; }
     const date = fd.get('when') === 'ayer' ? addDays(state.today, -1) : state.today;

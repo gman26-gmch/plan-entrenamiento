@@ -119,3 +119,19 @@ th, td { text-align: left; padding: 6px 4px; border-bottom: 1px solid var(--line
 .rest-main b { font-size: 1.9rem; }
 .rest-btns { display: flex; gap: 6px; }
 .rest-btns button { min-width: 48px; padding: 10px 8px; }
+.tools { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; }
+.tools button, .tools .btn { flex: 1 0 auto; padding: 8px 10px; min-height: 40px; font-size: .9rem; text-align: center; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; }
+.tools button.on { border-color: var(--accent); color: var(--accent); }
+.btn { color: var(--text); background: #232835; border: 1px solid var(--line); border-radius: 10px; cursor: pointer; }
+.menu { display: flex; flex-direction: column; gap: 6px; margin-bottom: 10px; }
+.menu button { text-align: left; }
+.help .steps { padding-left: 22px; }
+.help .steps li { margin: 6px 0; }
+.rest-main span { max-width: 55vw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.big-file { display: block; text-align: center; padding: 16px; margin-top: 10px; font-weight: 700; color: var(--text); font-size: 1rem; }
+.photo-cta { width: 100%; margin: 4px 0 8px; font-weight: 600; }
+.restbar { box-sizing: border-box; }
+.rest-main { flex: 1; min-width: 0; }
+.rest-main span { max-width: none; display: block; }
+.rest-btns { flex: none; }
+.rest-btns button { min-width: 42px; padding: 10px 6px; }
