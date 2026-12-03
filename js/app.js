@@ -808,7 +808,8 @@ async function saveMeal(form) {
   }
 }
 
-async function analyzeMeal(id) {
+const autoTried = new Set();
+async function analyzeMeal(id, silent = false) {
   try {
     const { data, error } = await sb.functions.invoke('analizar-comida', { body: { meal_id: id } });
     if (error) {
@@ -817,10 +818,13 @@ async function analyzeMeal(id) {
       throw new Error(msg);
     }
     if (data?.error) throw new Error(data.error);
-    toast(`🍽 ${data.description} · ~${data.protein_g_est ?? '?'} g proteína`, 6000);
+    if (!silent) toast(`🍽 ${data.description} · ~${data.protein_g_est ?? '?'} g proteína`, 6000);
   } catch (e) {
-    toast('No se pudo analizar la foto: ' + (e.message || e), 7000);
     console.warn(e);
+    if (!silent) {
+      const busy = /saturado|503|demand/i.test(String(e.message));
+      toast(busy ? 'Gemini está saturado ahora. La foto quedó guardada y se analizará sola más tarde.' : 'No se pudo analizar la foto: ' + (e.message || e), 6000);
+    }
   }
   loadMealsToday();
 }
@@ -848,6 +852,10 @@ async function loadMealsToday() {
   const box = document.getElementById('meals-today');
   if (!box) return;
   const { data, error } = await sb.from('meals').select('*').eq('meal_date', state.today).order('created_at');
+  if (!error) {
+    const { data: pending } = await sb.from('meals').select('id').gte('meal_date', addDays(state.today, -3)).not('photo_path', 'is', null).is('protein_g_est', null).limit(5);
+    for (const m of pending || []) if (!autoTried.has(m.id)) { autoTried.add(m.id); analyzeMeal(m.id, true); }
+  }
   if (error) { box.innerHTML = ''; return; }
   if (!data?.length) { box.innerHTML = '<p class="muted">Hoy aún no registras comidas.</p>'; return; }
   box.innerHTML = `<p class="muted">Hoy:</p><ul class="meals">${data.map((m) => `<li><b>${esc(m.meal_type)}</b>: ${esc(m.description || (m.photo_path ? '' : '—'))}${m.protein_g_est ? ` <span class="muted">· ~${m.protein_g_est} g proteína</span>` : ''}${m.notes ? `<br><span class="muted">${esc(m.notes.replace(/ \(análisis automático.*\)$/, ''))}</span>` : ''}${m.photo_path ? `<br><img class="thumb" data-media-path="${esc(m.photo_path)}" alt="">` : ''}${m.photo_path && m.protein_g_est == null ? ` <button class="x" data-action="analyze-meal" data-id="${m.id}">🔍 Analizar</button>` : ''} <button class="x" data-action="del-meal" data-id="${m.id}" data-path="${esc(m.photo_path || '')}">✕</button></li>`).join('')}</ul>`;
