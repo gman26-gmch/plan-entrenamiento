@@ -858,7 +858,7 @@ async function loadMealsToday() {
   }
   if (error) { box.innerHTML = ''; return; }
   if (!data?.length) { box.innerHTML = '<p class="muted">Hoy aún no registras comidas.</p>'; return; }
-  box.innerHTML = `<p class="muted">Hoy:</p><ul class="meals">${data.map((m) => `<li><b>${esc(m.meal_type)}</b>: ${esc(m.description || (m.photo_path ? '' : '—'))}${m.protein_g_est ? ` <span class="muted">· ~${m.protein_g_est} g proteína</span>` : ''}${m.notes ? `<br><span class="muted">${esc(m.notes.replace(/ \(análisis automático.*\)$/, ''))}</span>` : ''}${m.photo_path ? `<br><img class="thumb" data-media-path="${esc(m.photo_path)}" alt="">` : ''}${m.photo_path && m.protein_g_est == null ? ` <button class="x" data-action="analyze-meal" data-id="${m.id}">🔍 Analizar</button>` : ''} <button class="x" data-action="del-meal" data-id="${m.id}" data-path="${esc(m.photo_path || '')}">✕</button></li>`).join('')}</ul>`;
+  box.innerHTML = `<p class="muted">Hoy:</p><ul class="meals">${data.map((m) => `<li><b>${esc(m.meal_type)}</b>: ${esc(m.description || (m.photo_path ? '' : '—'))}${m.protein_g_est ? ` <span class="muted">· ~${m.protein_g_est} g proteína</span>` : ''}${m.notes ? `<br><span class="muted">${esc(m.notes.replace(/ \(análisis automático.*\)$/, ''))}</span>` : ''}${m.photo_path ? `<br><img class="thumb" data-media-path="${esc(m.photo_path)}" alt="">` : ''}${m.photo_path && m.protein_g_est == null ? ` <button class="x" data-action="analyze-meal" data-id="${m.id}">🔍 Analizar</button>` : ''}${m.photo_path ? ` <button class="x" data-action="fix-meal" data-id="${m.id}">✏️ Corregir</button>` : ''} <button class="x" data-action="del-meal" data-id="${m.id}" data-path="${esc(m.photo_path || '')}">✕</button></li>`).join('')}</ul>`;
   hydrateMedia(box);
 }
 
@@ -1008,6 +1008,15 @@ document.addEventListener('click', async (e) => {
     await sb.from('exercise_media').delete().eq('id', b.dataset.id);
     state.media[b.dataset.ex] = (state.media[b.dataset.ex] || []).filter((m) => m.id !== b.dataset.id);
     render(); loadExHistory(b.dataset.ex);
+    return;
+  }
+  if (a === 'fix-meal') {
+    const txt = prompt('¿Qué corregimos? Ej.: fue un cuarto de pollo, parte pecho; sin papas');
+    if (!txt || !txt.trim()) return;
+    const { error } = await sb.from('meals').update({ user_note: txt.trim() }).eq('id', b.dataset.id);
+    if (error) { toast('No se pudo guardar la corrección: ' + error.message); return; }
+    toast('Reanalizando con tu corrección…');
+    analyzeMeal(b.dataset.id);
     return;
   }
   if (a === 'analyze-meal') { toast('Analizando…'); analyzeMeal(b.dataset.id); return; }
