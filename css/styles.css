@@ -146,3 +146,6 @@ th, td { text-align: left; padding: 6px 4px; border-bottom: 1px solid var(--line
 .wu-step.done { opacity: .55; }
 .wu-step.next b { color: var(--warn); }
 .wu-step .wu-btn { flex: none; padding: 8px 10px; min-width: 76px; }
+.wu-step button.wu-btn { width: auto; margin-top: 0; min-height: 36px; padding: 6px 12px; font-size: .85rem; flex: none; min-width: 0; white-space: nowrap; }
+.wu-step > div { flex: 1; min-width: 0; }
+.dayhint { margin: 4px 0 10px; color: var(--muted); }

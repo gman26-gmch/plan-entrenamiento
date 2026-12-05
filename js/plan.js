@@ -299,24 +299,25 @@ const ALT_EXERCISES = {
 };
 Object.assign(EXERCISES, ALT_EXERCISES);
 
-// ---------- En casa (peso corporal + una mochila con libros o botellas de agua) ----------
+// ---------- En casa: mat, 1 mancuerna de 10 kg, 2 discos de 10 kg (sin barra) y ligas ----------
 // Con cargas livianas se gana músculo parecido si las series van cerca del fallo
 // (Schoenfeld 2017; Kikuchi y Nakazato 2017: flexiones ≈ press banca liviano).
-const MOCHILA = 'kg mochila';
 Object.assign(EXERCISES, {
-  flexiones: { name: 'Flexiones', unit: 'reps', inc: 1, kind: 'reps', bodyweight: true, cues: ['Cuerpo recto de cabeza a talones, abdomen y glúteos apretados.', 'Baja hasta casi tocar el piso con el pecho, codos a 45°.', 'Si haces más de 20: pies sobre una silla o mochila en la espalda.', 'Si no llegas a 8: manos sobre una mesa o el sofá.'] },
-  remo_mesa: { name: 'Remo invertido bajo una mesa firme', unit: 'reps', inc: 1, kind: 'reps', bodyweight: true, cues: ['Revisa antes que la mesa sea sólida y no se voltee.', 'Acostado debajo, agarra el borde y lleva el pecho hacia la mesa.', 'Cuerpo recto; junta los omóplatos arriba.', 'Sin mesa firme: usa el remo con mochila.'] },
-  remo_mochila: { name: 'Remo a una mano con mochila', unit: MOCHILA, inc: 1, kind: 'reps', cues: ['Mano y rodilla apoyadas en una silla o el sofá, espalda plana.', 'Lleva la mochila hacia la cadera, codo pegado.', 'Baja lento (2-3 s).'] },
-  pike_flexion: { name: 'Flexión en V (hombros)', unit: 'reps', inc: 1, kind: 'reps', bodyweight: true, cues: ['Cadera arriba, cuerpo en forma de V invertida.', 'Baja la cabeza hacia el piso entre las manos y empuja.', 'Cuida el hombro derecho: rango sin dolor (0-2/10).'] },
-  fondos_silla: { name: 'Fondos en silla', unit: 'reps', inc: 1, kind: 'reps', bodyweight: true, cues: ['Silla firme contra la pared.', 'Baja hasta que los codos estén a 90°, no más (cuida el hombro).', 'Rodillas dobladas = más fácil; piernas estiradas = más difícil.'] },
-  curl_mochila: { name: 'Curl de bíceps con mochila', unit: MOCHILA, inc: 1, kind: 'reps', cues: ['Agarra la mochila por las asas, codos pegados.', 'Sube y baja lento, sin balancearte.'] },
-  plancha: { name: 'Plancha frontal', unit: 's', inc: 5, kind: 'time', cues: ['Antebrazos en el piso, cuerpo recto.', 'Aprieta glúteos y abdomen; no hundas la cadera.'] },
-  bulgara_casa: { name: 'Sentadilla búlgara en silla', unit: MOCHILA, inc: 1, kind: 'reps', cues: ['Pie de atrás sobre la silla o el sofá.', 'Baja recto hasta que la rodilla de atrás casi toque el piso.', 'Si 15 reps salen fáciles, ponte la mochila.'] },
-  rumano_una_pierna: { name: 'Peso muerto rumano a una pierna con mochila', unit: MOCHILA, inc: 1, kind: 'reps', cues: ['Mochila en la mano contraria a la pierna de apoyo.', 'Cadera hacia atrás, espalda recta, pierna libre estirada atrás.', 'Apóyate con un dedo en la pared si pierdes el equilibrio.'] },
-  sentadilla_mochila: { name: 'Sentadilla con mochila (bajada en 3 s)', unit: MOCHILA, inc: 1, kind: 'reps', cues: ['Mochila delante del pecho, abrazada.', 'Baja en 3 segundos, sube normal.', 'Rodillas en la dirección de los pies.'] },
-  puente_una_pierna: { name: 'Puente de glúteo a una pierna', unit: 'reps', inc: 1, kind: 'reps', bodyweight: true, cues: ['Espalda en el piso, un pie apoyado y la otra pierna arriba.', 'Sube la cadera apretando el glúteo, 1 s arriba.', 'Respira en cada repetición.'] },
+  flexiones: { name: 'Flexiones', unit: 'kg disco', inc: 10, kind: 'reps', bodyweight: true, cues: ['Cuerpo recto de cabeza a talones, abdomen y glúteos apretados.', 'Baja hasta casi tocar el mat con el pecho, codos a 45°.', 'Si haces más de 20: pies sobre una silla, o un disco de 10 kg en la espalda (que alguien te lo ponga).', 'Si no llegas a 8: manos sobre el sofá.'] },
+  remo_mancuerna_casa: { name: 'Remo a una mano con mancuerna', unit: 'kg', inc: 0, kind: 'reps', cues: ['Mano y rodilla apoyadas en una silla o el sofá, espalda plana.', 'Lleva la mancuerna hacia la cadera, codo pegado.', 'Baja en 3 s; con 10 kg la clave es bajar lento y llegar cerca del fallo.'] },
+  press_hombro_casa: { name: 'Press de hombro a una mano con mancuerna', unit: 'kg', inc: 0, kind: 'reps', cues: ['De pie o sentado, abdomen firme.', 'Sube la mancuerna un poco por delante de la cabeza, sin arquear la espalda.', 'Hombro derecho: rango sin dolor (0-2/10). Si molesta, cambia por elevaciones laterales con liga.'] },
+  pull_apart_liga: { name: 'Separación de liga (espalda alta)', unit: 'reps', inc: 1, kind: 'reps', bodyweight: true, cues: ['Brazos estirados al frente, liga a la altura del pecho.', 'Abre los brazos juntando los omóplatos, 1 s atrás.', 'Más difícil: agarra la liga más corta.'] },
+  remo_liga: { name: 'Remo con liga (pies o puerta)', unit: 'reps', inc: 1, kind: 'reps', bodyweight: true, cues: ['Sentado en el mat, liga alrededor de los pies, o anclada en una puerta cerrada.', 'Lleva los codos atrás pegados al cuerpo y junta los omóplatos.', 'Vuelve lento.'] },
+  triceps_disco: { name: 'Extensión de tríceps sobre la cabeza con disco', unit: 'kg', inc: 0, kind: 'reps', cues: ['Agarra el disco de 10 kg con las dos manos detrás de la cabeza.', 'Codos apuntando al techo; estira los brazos.', 'Si molesta el hombro: extensión con liga hacia abajo.'] },
+  curl_mancuerna_casa: { name: 'Curl de bíceps con mancuerna', unit: 'kg', inc: 0, kind: 'reps', cues: ['Codo pegado al cuerpo, sin balancearte.', 'Sube y baja en 3 s.', 'Un brazo y luego el otro.'] },
+  plancha: { name: 'Plancha frontal en el mat', unit: 's', inc: 5, kind: 'time', cues: ['Antebrazos en el mat, cuerpo recto.', 'Aprieta glúteos y abdomen; no hundas la cadera.'] },
+  goblet_casa: { name: 'Sentadilla goblet con mancuerna (bajada en 3 s)', unit: 'kg', inc: 0, kind: 'reps', cues: ['Mancuerna de 10 kg vertical, pegada al pecho.', 'Baja en 3 segundos, sube normal.', 'Rodillas en la dirección de los pies.', 'Más difícil: pausa de 2 s abajo.'] },
+  bulgara_casa: { name: 'Sentadilla búlgara en silla', unit: 'kg', inc: 0, kind: 'reps', cues: ['Pie de atrás sobre la silla o el sofá.', 'Mancuerna en una mano y un disco en la otra (o solo la mancuerna).', 'Baja recto hasta que la rodilla de atrás casi toque el piso.'] },
+  rumano_una_pierna: { name: 'Peso muerto rumano a una pierna con mancuerna', unit: 'kg', inc: 0, kind: 'reps', cues: ['Mancuerna en la mano contraria a la pierna de apoyo.', 'Cadera hacia atrás, espalda recta, pierna libre estirada atrás.', 'Apóyate con un dedo en la pared si pierdes el equilibrio.'] },
+  hip_thrust_discos: { name: 'Puente de glúteo con los 2 discos', unit: 'kg', inc: 0, kind: 'reps', cues: ['Espalda en el mat (o en el sofá para más rango), los 2 discos sobre la cadera.', 'Sube apretando el glúteo, 1 s arriba.', 'Respira en cada repetición. Más difícil: a una pierna con un disco.'] },
+  abduccion_liga_casa: { name: 'Abducción con liga', unit: 'reps', inc: 1, kind: 'reps', bodyweight: true, cues: ['Liga sobre las rodillas.', 'Acostado de lado en el mat o en media sentadilla, abre sin girar la cadera.', 'Lento y controlado.'] },
   curl_femoral_toalla: { name: 'Curl femoral deslizando con toalla', unit: 'reps', inc: 1, kind: 'reps', bodyweight: true, cues: ['En piso liso: talones sobre una toalla, cadera arriba en puente.', 'Estira las piernas deslizando y vuelve a traerlas.', 'Si es muy difícil, solo la ida lenta y vuelve apoyando la cadera.'] },
-  pantorrilla_escalon: { name: 'Pantorrilla a una pierna en escalón', unit: 'reps', inc: 1, kind: 'reps', bodyweight: true, cues: ['Punta del pie en el borde de un escalón, talón al aire.', 'Baja lento hasta estirar y sube lo más alto posible.', 'Una mano en la pared para el equilibrio.'] },
+  pantorrilla_escalon: { name: 'Pantorrilla a una pierna en escalón con mancuerna', unit: 'kg', inc: 0, kind: 'reps', cues: ['Punta del pie en el borde de un escalón, talón al aire; mancuerna en la mano del mismo lado.', 'Baja lento hasta estirar y sube lo más alto posible.', 'Una mano en la pared para el equilibrio.'] },
 });
 
 // Para cada ejercicio, con qué se puede reemplazar
@@ -411,12 +412,14 @@ export const WARMUPS = {
   torsoCasa: [
     HOME_RAISE,
     { t: 'Movilidad de hombros y espalda alta', d: '10 círculos de brazos + 8 rotaciones de pecho por lado (en cuatro apoyos)', rest: 20 },
-    { t: 'Aproximación', d: '1 serie de 5 flexiones fáciles (manos en el sofá) + 5 remos suaves', rest: 45 },
+    { t: 'Activar con liga', d: '15 separaciones de liga + 12 rotaciones externas por brazo', rest: 20 },
+    { t: 'Aproximación', d: '5 flexiones fáciles (manos en el sofá) + 8 remos suaves con la mancuerna', rest: 45 },
   ],
   piernasCasa: [
     HOME_RAISE,
     { t: 'Movilidad de cadera y tobillo', d: '10 balanceos de pierna por lado + 5 zancadas con giro por lado', rest: 20 },
-    { t: 'Aproximación', d: '10 sentadillas sin peso + 10 puentes de glúteo', rest: 45 },
+    { t: 'Activar con liga', d: '10 pasos laterales con liga por lado + 10 puentes de glúteo', rest: 20 },
+    { t: 'Aproximación', d: '10 sentadillas sin peso + 5 goblet con la mancuerna', rest: 45 },
   ],
   torsoA: [
     RAISE,
@@ -455,22 +458,24 @@ Object.assign(SESSIONS, {
   torsoCasa: {
     name: 'Torso en casa', subtitle: 'Sin gym, 30-35 min', home: true, items: [
       { ex: 'flexiones', sets: 3, repMin: 8, repMax: 20, rest: 90, start: 0 },
-      { ex: 'remo_mesa', sets: 3, repMin: 8, repMax: 15, rest: 90, start: 0 },
-      { ex: 'pike_flexion', sets: 2, repMin: 6, repMax: 12, rest: 90, start: 0 },
-      { ex: 'remo_mochila', sets: 2, repMin: 10, repMax: 15, rest: 60, start: null },
-      { ex: 'fondos_silla', sets: 2, repMin: 8, repMax: 15, rest: 60, start: 0 },
-      { ex: 'curl_mochila', sets: 2, repMin: 10, repMax: 15, rest: 60, start: null },
+      { ex: 'remo_mancuerna_casa', sets: 3, repMin: 10, repMax: 20, rest: 75, start: 10 },
+      { ex: 'press_hombro_casa', sets: 2, repMin: 8, repMax: 15, rest: 75, start: 10 },
+      { ex: 'remo_liga', sets: 2, repMin: 12, repMax: 20, rest: 60, start: 0 },
+      { ex: 'triceps_disco', sets: 2, repMin: 10, repMax: 15, rest: 60, start: 10 },
+      { ex: 'curl_mancuerna_casa', sets: 2, repMin: 8, repMax: 15, rest: 60, start: 10 },
+      { ex: 'pull_apart_liga', sets: 2, repMin: 15, repMax: 20, rest: 45, start: 0 },
       { ex: 'plancha', sets: 2, repMin: 30, repMax: 60, rest: 45, start: 0 },
     ],
   },
   piernasCasa: {
     name: 'Piernas en casa', subtitle: 'Sin gym, 30-35 min', home: true, items: [
-      { ex: 'bulgara_casa', sets: 3, repMin: 8, repMax: 15, rest: 90, start: 0 },
-      { ex: 'rumano_una_pierna', sets: 3, repMin: 8, repMax: 12, rest: 75, start: null },
-      { ex: 'sentadilla_mochila', sets: 2, repMin: 10, repMax: 20, rest: 75, start: null },
-      { ex: 'puente_una_pierna', sets: 3, repMin: 10, repMax: 15, rest: 60, start: 0, minRir: 2 },
+      { ex: 'bulgara_casa', sets: 3, repMin: 8, repMax: 15, rest: 90, start: 20 },
+      { ex: 'goblet_casa', sets: 2, repMin: 12, repMax: 20, rest: 75, start: 10 },
+      { ex: 'rumano_una_pierna', sets: 3, repMin: 8, repMax: 12, rest: 75, start: 10 },
+      { ex: 'hip_thrust_discos', sets: 3, repMin: 12, repMax: 20, rest: 60, start: 20, minRir: 2 },
       { ex: 'curl_femoral_toalla', sets: 2, repMin: 6, repMax: 12, rest: 75, start: 0 },
-      { ex: 'pantorrilla_escalon', sets: 3, repMin: 12, repMax: 20, rest: 45, start: 0 },
+      { ex: 'abduccion_liga_casa', sets: 2, repMin: 15, repMax: 20, rest: 45, start: 0 },
+      { ex: 'pantorrilla_escalon', sets: 3, repMin: 12, repMax: 20, rest: 45, start: 10 },
     ],
   },
 });

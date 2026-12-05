@@ -281,6 +281,7 @@ function hoyView() {
     ${state.active ? `<div class="card warn"><b>Tienes una sesión en curso:</b> ${SESSION_LABELS[state.active.type]} <button class="primary" data-action="tab" data-tab="sesion">Seguir</button></div>` : ''}
     ${coachCard()}
     <p class="reason">${esc(sugInfo.reason)}</p>
+    ${dayHint(sug, offToday)}
     ${sugCards}
     ${offToday ? homeSubCard() : ''}
     ${mobilityCard(sug, offToday)}
@@ -307,22 +308,53 @@ function homeSubCard() {
   if (!k) return '';
   const s = SESSIONS[k];
   return `<div class="card"><h3>🏠 ¿Estás en casa y tienes 30 min?</h3>
-    <p class="muted small">En vez de ${SESSIONS[base].name}: ${s.name} con tu peso y una mochila con libros o botellas. Opcional; si estás cansado o con dolor, mejor descansa.</p>
+    <p class="muted small">En vez de ${SESSIONS[base].name}: ${s.name} con el mat, tu mancuerna, los discos y las ligas. Opcional; si estás cansado o con dolor, mejor descansa.</p>
     <button class="primary" data-action="start" data-type="${k}">Empezar ${s.name}</button></div>`;
+}
+
+// Parte del día (hora del celular): cambia lo que la app te recuerda.
+function dayPart() {
+  const h = new Date().getHours();
+  return h < 12 ? 'manana' : h < 18 ? 'tarde' : h < 22 ? 'noche' : 'tarde-noche';
+}
+function gymInfo(sug, offToday) {
+  const doneToday = state.weekSessions.find((x) => x.session_date === state.today);
+  return {
+    gymDone: !!doneToday && !SESSIONS[doneToday.session_type]?.home,
+    homeDone: !!doneToday && !!SESSIONS[doneToday.session_type]?.home,
+    gymPlanned: !offToday && sug.some((k) => SESSIONS[k] && !SESSIONS[k].home),
+  };
+}
+function dayHint(sug, offToday) {
+  const part = dayPart();
+  const { gymDone, homeDone, gymPlanned } = gymInfo(sug, offToday);
+  const wd = weekday(state.today);
+  const workday = wd >= 1 && wd <= 5;
+  let t = '';
+  if (gymDone || homeDone) t = part === 'tarde-noche' ? '🌙 Buen trabajo hoy. A cenar con proteína y a dormir: 7 h te ayudan a recuperarte.' : '💪 Hoy ya entrenaste. Anota tus comidas y descansa.';
+  else if (part === 'manana') t = gymPlanned ? `☀️ Buenos días. ${workday ? 'Hoy en la noche: gym (no olvides la ropa)' : 'Hoy toca gym cuando puedas'}. Si quieres, 5 min de movilidad ahora.` : '☀️ Buenos días. Hoy no hay gym: buen momento para los 12 min de movilidad.';
+  else if (part === 'tarde') t = workday ? `🪑 En la oficina: párate cada 45-60 min.${gymPlanned ? ' En la noche toca gym.' : ''}` : (gymPlanned ? '🏀 Tarde libre: buen momento para entrenar.' : '🧘 Si aún no hiciste la movilidad, hazla cuando puedas.');
+  else if (part === 'noche') t = gymPlanned ? '🏋️ Hora del gym. Empieza por el calentamiento.' : offToday ? '🏠 ¿Estás en casa con 30 min? Abajo tienes el sustituto en casa; si no, 12 min de movilidad y a descansar.' : '🧘 Noche tranquila: 12 min de movilidad antes de dormir.';
+  else t = '🌙 Ya es tarde: nada intenso. Si quieres, movilidad suave y a dormir.';
+  return `<p class="dayhint">${t}</p>`;
 }
 
 // Movilidad y postura: completa en días sin gym; versión corta (opcional) en días de gym.
 function mobilityCard(sug, offToday) {
-  const doneToday = state.weekSessions.find((x) => x.session_date === state.today);
   const mobDone = (state.weekSports || []).some((p) => p.log_date === state.today && /movilidad/i.test(p.sport));
-  const gymPlanned = !offToday && sug.some((k) => SESSIONS[k] && !SESSIONS[k].home);
-  const gymDone = doneToday && !SESSIONS[doneToday.session_type]?.home;
+  const { gymDone, gymPlanned } = gymInfo(sug, offToday);
+  const part = dayPart();
   let mode = 'full', title = '🧘 Movilidad y postura · 12 min', hint = 'Hoy no hay gym: hazla en la mañana o en la noche, como prefieras.';
   if (gymDone) { mode = 'none'; title = '🧘 Movilidad'; hint = 'Hoy ya entrenaste: el calentamiento cubrió la movilidad. Solo las pausas en la oficina.'; }
-  else if (gymPlanned) { mode = 'short'; title = '🧘 Movilidad corta · 5 min (opcional)'; hint = 'Hoy vas al gym en la noche: si quieres, solo esto en la mañana. El calentamiento hace el resto.'; }
+  else if (gymPlanned && part === 'manana') { mode = 'short'; title = '🧘 Movilidad corta · 5 min (opcional)'; hint = 'Hoy vas al gym en la noche: si quieres, solo esto ahora. El calentamiento hace el resto.'; }
+  else if (gymPlanned) { mode = 'none'; title = '🧘 Movilidad'; hint = 'Hoy vas al gym: el calentamiento cubre la movilidad. Solo las pausas en la oficina.'; }
+  else if (part === 'manana') hint = 'Hoy no hay gym: hazla ahora en la mañana o en la noche, como prefieras.';
+  else if (part === 'tarde') hint = 'Hoy no hay gym: hazla al llegar a casa o antes de dormir.';
+  else hint = 'Hoy no hay gym: buen momento, antes de dormir.';
+  const open = mode !== 'none' && !mobDone && (mode === 'full' ? part !== 'tarde' : part === 'manana');
   const list = mode === 'none' ? [] : MOBILITY.map((m, i) => ({ ...m, i })).filter((m) => mode === 'full' || m.short);
   const items = list.map((m) => `<li><label><input type="checkbox" data-check="mob-${state.today}-${m.i}" ${localStorage.getItem(`mob-${state.today}-${m.i}`) ? 'checked' : ''}> <span><b>${esc(m.t)}</b> <span class="muted small">${esc(m.d)}</span></span></label></li>`).join('');
-  return `<details class="card" ${mode === 'full' && !mobDone ? 'open' : ''}><summary><b>${title}</b>${mobDone ? ' <span class="ok">✓ hecha</span>' : ''}</summary>
+  return `<details class="card" ${open ? 'open' : ''}><summary><b>${title}</b>${mobDone ? ' <span class="ok">✓ hecha</span>' : ''}</summary>
     <p class="muted small">${hint}</p>
     ${items ? `<ul class="checks">${items}</ul>` : ''}
     ${items && !mobDone ? `<button class="primary" data-action="mob-done" data-min="${mode === 'full' ? 12 : 5}">✓ Hice la movilidad</button>` : ''}
