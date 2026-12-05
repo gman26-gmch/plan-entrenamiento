@@ -140,3 +140,4 @@ th, td { text-align: left; padding: 6px 4px; border-bottom: 1px solid var(--line
 .warm.short summary b { color: var(--warn); }
 #wu-clock { color: var(--warn); font-variant-numeric: tabular-nums; }
 #wu-clock.ok { color: var(--ok); }
+.rest-btns button.go { background: var(--ok); color: #0f1115; font-weight: 700; min-width: 72px; }

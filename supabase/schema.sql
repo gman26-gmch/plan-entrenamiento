@@ -136,3 +136,6 @@ create policy "media own update" on storage.objects for update to authenticated
   using (bucket_id = 'media' and (storage.foldername(name))[1] = auth.uid()::text);
 create policy "media own delete" on storage.objects for delete to authenticated
   using (bucket_id = 'media' and (storage.foldername(name))[1] = auth.uid()::text);
+
+-- Varias fotos por comida (la primera sigue en photo_path)
+alter table public.meals add column if not exists photo_paths text[];

@@ -330,10 +330,11 @@ function sesionView() {
         <li><b>Haces la serie.</b></li>
         <li><b>Anotas</b> reps y RIR y tocas <b>Guardar serie</b>.</li>
         <li><b>El descanso empieza solo</b>: abajo aparece la cuenta regresiva (por ejemplo 3:00 → 0:00).</li>
-        <li>Al llegar a 0 <b>suena y vibra</b> y dice <b>“¡A la serie!”</b>. Haz la siguiente serie.</li>
-        <li>No tienes que pararlo: cuando guardas la siguiente serie, se reinicia solo y anota cuánto descansaste.</li>
+        <li>Al llegar a 0 <b>suena y vibra</b> y dice <b>“¡A la serie!”</b>.</li>
+        <li>Justo antes de empezar la siguiente serie toca <b>▶ Voy</b>. Ahí se cierra el descanso y se anota lo que descansaste.</li>
+        <li>Haz la serie, anótala y vuelve a empezar.</li>
       </ol>
-      <p class="muted small">Botones de abajo: −15 / +15 para ajustar, ✕ para quitarlo. Si quieres un descanso sin anotar serie:</p>
+      <p class="muted small">Si se te olvida tocar ▶ Voy, la app anota el tiempo entre una serie y otra menos 1 minuto (lo que dura hacer y anotar la serie). Botones −15 / +15 para ajustar la cuenta. Si quieres un descanso sin anotar serie:</p>
       <div class="presets">${[60, 90, 120, 150, 180].map((x) => `<button data-action="timer-start" data-s="${x}">${formatClock(x)}</button>`).join('')}</div>
     </details>
     ${warmupCard()}
@@ -348,7 +349,7 @@ function sesionView() {
     </form>
     <div id="rest" class="restbar hidden">
       <div class="rest-main"><span id="rest-label">Descanso</span><b id="rest-time">0:00</b></div>
-      <div class="rest-btns"><button data-action="timer-add" data-s="-15">−15</button><button data-action="timer-add" data-s="15">+15</button><button data-action="timer-stop" aria-label="Parar">✕</button></div>
+      <div class="rest-btns"><button data-action="timer-add" data-s="-15">−15</button><button data-action="timer-add" data-s="15">+15</button><button data-action="timer-go" class="go" aria-label="Empiezo la serie">▶ Voy</button></div>
     </div>`;
 }
 
@@ -571,6 +572,8 @@ function tickRest() {
   restTimer = setInterval(upd, 500);
 }
 
+const SET_ESTIMATE = 60; // segundos aprox. para hacer y anotar una serie
+
 function parseRest(v) {
   if (!v) return null;
   v = String(v).trim();
@@ -606,7 +609,11 @@ async function saveSet(form) {
   const mine = setsFor(exId);
   let rest = parseRest(fd.get('rest'));
   if (rest == null && state.active.lastSetAt) {
-    const s = Math.round((Date.now() - state.active.lastSetAt) / 1000);
+    const a = state.active;
+    // Descanso = desde que guardó la serie anterior hasta que tocó "▶ Voy".
+    // Si no lo tocó, se descuenta ~1 min (hacer y anotar la serie).
+    const end = a.restEndAt && a.restEndAt > a.lastSetAt ? a.restEndAt : null;
+    const s = end ? Math.round((end - a.lastSetAt) / 1000) : Math.max(0, Math.round((Date.now() - a.lastSetAt) / 1000) - SET_ESTIMATE);
     if (s < 15 * 60) rest = s;
   }
   const row = {
@@ -621,6 +628,7 @@ async function saveSet(form) {
   if (!row.is_warmup) stopWarmup();
   state.active.sets.push(row);
   state.active.lastSetAt = Date.now();
+  state.active.restEndAt = null;
   state.active.timer = { start: Date.now(), goal: it.rest, done: false };
   nativeSchedule(Date.now() + it.rest * 1000);
   const workDone = setsFor(exId).filter((s) => !s.is_warmup).length;
@@ -784,21 +792,25 @@ function defaultMealType() {
 
 async function saveMeal(form) {
   const fd = new FormData(form);
-  const file = fd.get('photo');
+  const files = fd.getAll('photo').filter((f) => f && f.size);
   const desc = (fd.get('description') || '').trim();
-  if (!(file && file.size) && !desc) { toast('Toma la foto de tu comida'); return; }
+  if (!files.length && !desc) { toast('Toma la foto de tu comida'); return; }
   const btn = form.querySelector('button[type=submit]');
   btn.disabled = true; btn.textContent = 'Guardando…';
   try {
-    let photo_path = null;
-    if (file && file.size) {
+    const paths = [];
+    const stamp = Date.now();
+    for (const [i, file] of files.slice(0, 4).entries()) {
+      btn.textContent = files.length > 1 ? `Subiendo foto ${i + 1} de ${Math.min(files.length, 4)}…` : 'Guardando…';
       const blob = await compressImage(file, 1280);
-      photo_path = `${state.user.id}/comidas/${Date.now()}.jpg`;
-      const { error } = await sb.storage.from('media').upload(photo_path, blob, { contentType: 'image/jpeg' });
+      const path = `${state.user.id}/comidas/${stamp}-${i + 1}.jpg`;
+      const { error } = await sb.storage.from('media').upload(path, blob, { contentType: 'image/jpeg' });
       if (error) throw error;
+      paths.push(path);
     }
+    const photo_path = paths[0] || null;
     const mealId = uuid();
-    await save('meals', { id: mealId, meal_date: state.today, meal_type: fd.get('meal_type') || defaultMealType(), description: desc || null, photo_path });
+    await save('meals', { id: mealId, meal_date: state.today, meal_type: fd.get('meal_type') || defaultMealType(), description: desc || null, photo_path, photo_paths: paths.length ? paths : null });
     toast(photo_path ? 'Comida guardada. Analizando la foto…' : 'Comida guardada');
     render();
     if (photo_path) analyzeMeal(mealId);
@@ -833,8 +845,9 @@ function registroView() {
   return `<h1>Registro</h1>
   <form class="card" data-form="meal" id="comida"><h3>📷 Comida</h3>
     ${chips('meal_type', ['Desayuno', 'Media mañana', 'Almuerzo', 'Lonche', 'Cena', 'Snack'].map((t) => [t, t]), defaultMealType())}
-    <label class="btn big-file">📷 Tomar o elegir foto<input type="file" name="photo" accept="image/*" capture="environment" hidden></label>
-    <p class="muted small" id="photo-name">Solo la foto basta. Si quieres, añade una nota.</p>
+    <div class="grid2"><label class="btn big-file">📷 Tomar foto<input type="file" name="photo" accept="image/*" capture="environment" hidden></label>
+    <label class="btn big-file">🖼 Elegir varias<input type="file" name="photo" accept="image/*" multiple hidden></label></div>
+    <p class="muted small" id="photo-name">Hasta 4 fotos de la misma comida (por ejemplo, la tabla nutricional del envase y la porción). Si quieres, añade una nota.</p>
     <input name="description" placeholder="Nota (opcional): ej. menú del trabajo">
     <button class="primary" type="submit">Guardar comida</button>
     <div id="meals-today" class="small"></div></form>
@@ -858,7 +871,7 @@ async function loadMealsToday() {
   }
   if (error) { box.innerHTML = ''; return; }
   if (!data?.length) { box.innerHTML = '<p class="muted">Hoy aún no registras comidas.</p>'; return; }
-  box.innerHTML = `<p class="muted">Hoy:</p><ul class="meals">${data.map((m) => `<li><b>${esc(m.meal_type)}</b>: ${esc(m.description || (m.photo_path ? '' : '—'))}${m.protein_g_est ? ` <span class="muted">· ~${m.protein_g_est} g proteína</span>` : ''}${m.notes ? `<br><span class="muted">${esc(m.notes.replace(/ \(análisis automático.*\)$/, ''))}</span>` : ''}${m.photo_path ? `<br><img class="thumb" data-media-path="${esc(m.photo_path)}" alt="">` : ''}${m.photo_path && m.protein_g_est == null ? ` <button class="x" data-action="analyze-meal" data-id="${m.id}">🔍 Analizar</button>` : ''}${m.photo_path ? ` <button class="x" data-action="fix-meal" data-id="${m.id}">✏️ Corregir</button>` : ''} <button class="x" data-action="del-meal" data-id="${m.id}" data-path="${esc(m.photo_path || '')}">✕</button></li>`).join('')}</ul>`;
+  box.innerHTML = `<p class="muted">Hoy:</p><ul class="meals">${data.map((m) => `<li><b>${esc(m.meal_type)}</b>: ${esc(m.description || (m.photo_path ? '' : '—'))}${m.protein_g_est ? ` <span class="muted">· ~${m.protein_g_est} g proteína</span>` : ''}${m.notes ? `<br><span class="muted">${esc(m.notes.replace(/ \(análisis automático.*\)$/, ''))}</span>` : ''}${m.photo_path ? `<br>${(m.photo_paths?.length ? m.photo_paths : [m.photo_path]).map((p) => `<img class="thumb" data-media-path="${esc(p)}" alt="">`).join(' ')}` : ''}${m.photo_path && m.protein_g_est == null ? ` <button class="x" data-action="analyze-meal" data-id="${m.id}">🔍 Analizar</button>` : ''}${m.photo_path ? ` <button class="x" data-action="fix-meal" data-id="${m.id}">✏️ Corregir</button>` : ''} <button class="x" data-action="del-meal" data-id="${m.id}" data-path="${esc((m.photo_paths?.length ? m.photo_paths : [m.photo_path]).filter(Boolean).join('|'))}">✕</button></li>`).join('')}</ul>`;
   hydrateMedia(box);
 }
 
@@ -984,6 +997,13 @@ document.addEventListener('click', async (e) => {
     saveActive(); nativeSchedule(t.start + t.goal * 1000); tickRest();
     return;
   }
+  if (a === 'timer-go' && state.active) {
+    if (state.active.lastSetAt && !state.active.restEndAt) state.active.restEndAt = Date.now();
+    state.active.timer = null; saveActive(); nativeCancel(); tickRest();
+    const t = state.active.lastSetAt ? Math.round((state.active.restEndAt - state.active.lastSetAt) / 1000) : null;
+    if (t != null) toast(`Descansaste ${formatClock(t)}. ¡Vamos!`);
+    return;
+  }
   if (a === 'timer-stop' && state.active) { state.active.timer = null; saveActive(); nativeCancel(); tickRest(); return; }
   if (a === 'toggle-ex') { state.openEx = state.openEx === b.dataset.ex ? null : b.dataset.ex; render(); return; }
   if (a === 'del-set') {
@@ -1022,7 +1042,7 @@ document.addEventListener('click', async (e) => {
   if (a === 'analyze-meal') { toast('Analizando…'); analyzeMeal(b.dataset.id); return; }
   if (a === 'del-meal') {
     if (!confirm('¿Borrar esta comida?')) return;
-    if (b.dataset.path) await sb.storage.from('media').remove([b.dataset.path]);
+    if (b.dataset.path) await sb.storage.from('media').remove(b.dataset.path.split('|'));
     await remove('meals', b.dataset.id);
     loadMealsToday();
     return;
@@ -1046,7 +1066,8 @@ document.addEventListener('click', async (e) => {
 document.addEventListener('change', (e) => {
   if (e.target.name === 'photo' && e.target.closest('form[data-form=meal]')) {
     const n = document.getElementById('photo-name');
-    if (n && e.target.files?.[0]) n.textContent = '✅ Foto lista. Toca "Guardar comida".';
+    const total = [...e.target.closest('form').querySelectorAll('input[name=photo]')].reduce((k, i) => k + (i.files?.length || 0), 0);
+    if (n && total) n.textContent = total > 4 ? '⚠️ Máximo 4 fotos: se guardarán las 4 primeras.' : `✅ ${total === 1 ? '1 foto lista' : `${total} fotos listas`}. Toca "Guardar comida" (o agrega otra foto).`;
   }
   const pe = e.target.dataset?.photoEx;
   if (pe && e.target.files?.[0]) { uploadMediaFile(pe, e.target.files[0], null).then(() => render()); return; }
