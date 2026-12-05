@@ -1,7 +1,7 @@
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js';
 import {
-  EXERCISES, SESSIONS, ALTERNATIVES, WARMUP, HOME_ROUTINE, PREGAME_WARMUP, SESSION_LABELS, CYCLES, WEEK_TYPES,
+  EXERCISES, SESSIONS, ALTERNATIVES, warmupFor, HOME_ROUTINE, PREGAME_WARMUP, SESSION_LABELS, CYCLES, WEEK_TYPES,
 } from './plan.js';
 import {
   todayISO, addDays, planPosition, prescription, suggestToday, progression, formatClock,
@@ -357,20 +357,29 @@ const WARMUP_GOAL = 8 * 60; // mínimo recomendado: 5–8 min de cardio suave + 
 function warmupCard() {
   const a = state.active;
   const w = a.warmup || {};
-  const items = WARMUP.map((t, i) => `<li><label><input type="checkbox" data-wu="${i}" ${w.items?.includes(i) ? 'checked' : ''}> ${esc(t)}</label></li>`).join('');
+  const steps = warmupFor(a.type);
+  const done = w.items || [];
+  const nextIdx = steps.findIndex((_, i) => !done.includes(i));
+  const items = steps.map((st, i) => {
+    const ok = done.includes(i);
+    const btn = ok ? '<span class="ok">✓</span>'
+      : st.approach ? '<span class="muted small">en la tarjeta ↓</span>'
+      : `<button class="${i === nextIdx ? 'primary' : ''} wu-btn" data-action="wu-step" data-i="${i}">✓ Listo</button>`;
+    return `<li class="wu-step ${ok ? 'done' : ''} ${i === nextIdx ? 'next' : ''}"><div><b>${esc(st.t)}</b><br><span class="muted small">${esc(st.d)}</span></div>${btn}</li>`;
+  }).join('');
   if (w.seconds != null) {
     const ok = w.seconds >= WARMUP_GOAL;
     return `<details class="card warm ${ok ? 'ok' : 'short'}"><summary><b>Calentamiento: ${formatClock(w.seconds)}</b> ${ok ? '✅ cumplido' : `⚠️ corto (meta ${formatClock(WARMUP_GOAL)})`}</summary>
-      <ul class="checks">${items}</ul><button class="link" data-action="wu-reset">Volver a medirlo</button></details>`;
+      <ul class="wu-list">${items}</ul><button class="link" data-action="wu-reset">Volver a medirlo</button></details>`;
   }
   if (w.start) {
     return `<div class="card warm running"><h3>🔥 Calentando: <b id="wu-clock">0:00</b> <small>meta ${formatClock(WARMUP_GOAL)}</small></h3>
-      <ul class="checks">${items}</ul>
-      <button class="primary" data-action="wu-stop">✓ Terminé el calentamiento</button>
-      <p class="muted small">Si te olvidas de tocarlo, se cierra solo al guardar tu primera serie de trabajo.</p></div>`;
+      <ul class="wu-list">${items}</ul>
+      <p class="muted small">Toca <b>✓ Listo</b> al terminar cada paso: arranca el descanso y sigue contando hasta que toques <b>▶ Voy</b>. El calentamiento se cierra solo al guardar tu primera serie de trabajo.</p>
+      <button class="link" data-action="wu-stop">Terminé el calentamiento</button></div>`;
   }
   return `<div class="card warm"><h3>🔥 Calentamiento <small>meta ${formatClock(WARMUP_GOAL)} o más</small></h3>
-    <ul class="checks">${items}</ul>
+    <ul class="wu-list">${items}</ul>
     <button class="primary" data-action="wu-start">▶ Empezar calentamiento</button>
     <button class="link" data-action="wu-skip">No calenté hoy</button></div>`;
 }
@@ -379,6 +388,9 @@ function stopWarmup() {
   const w = state.active?.warmup;
   if (!w?.start || w.seconds != null) return;
   w.seconds = Math.round((Date.now() - w.start) / 1000);
+  if (state.active.sets.some((x) => x.is_warmup)) {
+    warmupFor(state.active.type).forEach((st, i) => { if (st.approach) w.items = [...new Set([...(w.items || []), i])]; });
+  }
   saveActive();
   if (w.seconds < WARMUP_GOAL) toast(`Calentaste ${formatClock(w.seconds)}. La próxima intenta llegar a ${formatClock(WARMUP_GOAL)}.`, 4500);
   else toast(`Calentamiento cumplido: ${formatClock(w.seconds)} ✅`);
@@ -629,8 +641,9 @@ async function saveSet(form) {
   state.active.sets.push(row);
   state.active.lastSetAt = Date.now();
   state.active.restEndAt = null;
-  state.active.timer = { start: Date.now(), goal: it.rest, done: false };
-  nativeSchedule(Date.now() + it.rest * 1000);
+  const goal = row.is_warmup ? 75 : it.rest; // series de aproximación: descanso corto
+  state.active.timer = { start: Date.now(), goal, done: false };
+  nativeSchedule(Date.now() + goal * 1000);
   const workDone = setsFor(exId).filter((s) => !s.is_warmup).length;
   let nextLabel = `${ex.name}, serie ${workDone + 1}`;
   if (workDone >= it.sets) {
@@ -663,7 +676,7 @@ async function finishSession(form) {
     started_at: a.started_at, ended_at: new Date().toISOString(),
     warmup_started_at: a.warmup?.start ? new Date(a.warmup.start).toISOString() : null,
     warmup_seconds: a.warmup?.seconds ?? (a.warmup?.start ? Math.round((Date.now() - a.warmup.start) / 1000) : null),
-    warmup_items: a.warmup?.items?.length ? a.warmup.items.map((i) => WARMUP[i]).join(' | ') : null,
+    warmup_items: a.warmup?.items?.length ? a.warmup.items.map((i) => warmupFor(a.type)[i]?.t).filter(Boolean).join(' | ') : null,
     rpe: num(fd.get('rpe')), notes: [fd.get('notes'), sessionChangesText()].filter(Boolean).join('\n') || null,
   });
   const w = num(fd.get('weight_kg'));
@@ -964,6 +977,19 @@ document.addEventListener('click', async (e) => {
     render(); await remove('day_status', b.dataset.id); return;
   }
   if (a === 'wu-start') { state.active.warmup = { ...(state.active.warmup || {}), start: Date.now(), seconds: null }; saveActive(); render(); return; }
+  if (a === 'wu-step' && state.active) {
+    const act = state.active;
+    const steps = warmupFor(act.type);
+    const i = Number(b.dataset.i);
+    const w = (act.warmup ||= {});
+    if (!w.start) { w.start = Date.now(); w.seconds = null; }
+    w.items = [...new Set([...(w.items || []), i])];
+    const next = steps.find((_, k) => !w.items.includes(k));
+    act.lastSetAt = Date.now(); act.restEndAt = null;
+    act.timer = { start: Date.now(), goal: steps[i].rest, done: false, next: next ? next.t : 'primera serie' };
+    nativeSchedule(Date.now() + steps[i].rest * 1000);
+    saveActive(); render(); return;
+  }
   if (a === 'wu-stop') { stopWarmup(); render(); return; }
   if (a === 'wu-skip') { state.active.warmup = { ...(state.active.warmup || {}), start: null, seconds: 0 }; saveActive(); render(); return; }
   if (a === 'wu-reset') { state.active.warmup = { items: state.active.warmup?.items || [] }; saveActive(); render(); return; }

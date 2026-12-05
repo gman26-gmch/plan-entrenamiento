@@ -380,11 +380,43 @@ export const SESSIONS = {
   },
 };
 
-export const WARMUP = [
-  '5–8 min de bici o elíptica.',
-  '10 sentadillas con tu peso, 10 puentes de glúteo, 10 círculos de hombro.',
-  'En el 1.er ejercicio: 2 series de aproximación (barra sola × 10, luego 70 % × 5).',
-];
+// Calentamiento por rutina (esquema RAMP: subir pulso → activar y movilizar → series de aproximación).
+// Evidencia: Fradkin 2010 (meta-análisis: calentar mejora el rendimiento), McCrary 2015 (tren superior:
+// calentamiento dinámico + series de aproximación con carga), Ribeiro 2020 (en press banca y sentadilla
+// lo que más cuenta es el calentamiento específico con el mismo ejercicio).
+// rest = descanso sugerido (s) al terminar el paso. approach = se hace en la tarjeta del ejercicio.
+const RAISE = { t: 'Bici o elíptica suave', d: '5 min, que puedas hablar', rest: 30 };
+export const WARMUPS = {
+  torsoA: [
+    RAISE,
+    { t: 'Movilidad de hombros y espalda alta', d: '10 círculos de brazos + 8 rotaciones de pecho por lado (en cuatro apoyos)', rest: 20 },
+    { t: 'Banda: hombro sano', d: '15 separaciones de banda + 12 rotaciones externas por brazo (cuida el hombro derecho)', rest: 30 },
+    { t: 'Escápulas colgado en la barra', d: '2 × 5 (subir y bajar los hombros sin doblar codos)', rest: 45 },
+    { t: 'Aproximación en press de banca', d: 'barra × 10 → 50 % × 5 → 70 % × 3 → 85 % × 1. Anótalas como "serie de calentamiento"', rest: 60, approach: true },
+  ],
+  torsoB: [
+    RAISE,
+    { t: 'Movilidad de hombros y espalda alta', d: '10 círculos de brazos + 8 rotaciones de pecho por lado', rest: 20 },
+    { t: 'Banda: hombro sano', d: '15 separaciones de banda + 12 rotaciones externas por brazo', rest: 30 },
+    { t: 'Flexiones con manos en banco', d: '1 × 10, suaves', rest: 30 },
+    { t: 'Aproximación en press inclinado', d: '50 % × 10 → 70 % × 5. Anótalas como "serie de calentamiento"', rest: 60, approach: true },
+  ],
+  piernasA: [
+    RAISE,
+    { t: 'Movilidad de cadera y tobillo', d: '10 balanceos de pierna adelante-atrás y 10 laterales por lado + 5 zancadas con giro por lado', rest: 20 },
+    { t: 'Activar glúteo y bisagra', d: '10 puentes de glúteo + 8 sentadillas copa lentas + 8 bisagras de cadera con palo', rest: 30 },
+    { t: 'Saltitos suaves', d: '2 × 10 saltitos de tobillo, solo si las rodillas están en 0–2/10', rest: 45 },
+    { t: 'Aproximación en sentadilla', d: 'barra × 10 → 50 % × 5 → 70 % × 3 → 85 % × 1-2. Anótalas como "serie de calentamiento"', rest: 75, approach: true },
+  ],
+  piernasB: [
+    RAISE,
+    { t: 'Movilidad de cadera y tobillo', d: '10 balanceos de pierna adelante-atrás y 10 laterales por lado + 5 zancadas con giro por lado', rest: 20 },
+    { t: 'Activar glúteo', d: '10 puentes de glúteo + 10 pasos laterales con banda por lado', rest: 30 },
+    { t: 'Saltitos suaves', d: '2 × 10 saltitos de tobillo, solo si las rodillas están en 0–2/10', rest: 45 },
+    { t: 'Aproximación en hip thrust', d: '50 % × 8 → 75 % × 4, respirando entre repeticiones. Anótalas como "serie de calentamiento"', rest: 60, approach: true },
+  ],
+};
+export const warmupFor = (type) => WARMUPS[type] || WARMUPS.torsoB;
 
 export const HOME_ROUTINE = [
   ['Retracción de cuello (chin tuck)', '2 × 10'],
