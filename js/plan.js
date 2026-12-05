@@ -299,23 +299,25 @@ const ALT_EXERCISES = {
 };
 Object.assign(EXERCISES, ALT_EXERCISES);
 
-// ---------- En casa: mat, 1 mancuerna de 10 kg, 2 discos de 10 kg (sin barra) y ligas ----------
+// ---------- En casa: mat, 1 mancuerna de 10 kg, 2 discos de 10 kg (sin barra) y ligas Fit Circuit ----------
+// Ligas: power band roja larga (loop 50 cm), banda plana azul 120 cm, banda naranja de silicona 30 lb,
+// mini loops (set de 2 y set de 3: ligera, mediana, negra fuerte).
 // Con cargas livianas se gana músculo parecido si las series van cerca del fallo
 // (Schoenfeld 2017; Kikuchi y Nakazato 2017: flexiones ≈ press banca liviano).
 Object.assign(EXERCISES, {
   flexiones: { name: 'Flexiones', unit: 'kg disco', inc: 10, kind: 'reps', bodyweight: true, cues: ['Cuerpo recto de cabeza a talones, abdomen y glúteos apretados.', 'Baja hasta casi tocar el mat con el pecho, codos a 45°.', 'Si haces más de 20: pies sobre una silla, o un disco de 10 kg en la espalda (que alguien te lo ponga).', 'Si no llegas a 8: manos sobre el sofá.'] },
   remo_mancuerna_casa: { name: 'Remo a una mano con mancuerna', unit: 'kg', inc: 0, kind: 'reps', cues: ['Mano y rodilla apoyadas en una silla o el sofá, espalda plana.', 'Lleva la mancuerna hacia la cadera, codo pegado.', 'Baja en 3 s; con 10 kg la clave es bajar lento y llegar cerca del fallo.'] },
-  press_hombro_casa: { name: 'Press de hombro a una mano con mancuerna', unit: 'kg', inc: 0, kind: 'reps', cues: ['De pie o sentado, abdomen firme.', 'Sube la mancuerna un poco por delante de la cabeza, sin arquear la espalda.', 'Hombro derecho: rango sin dolor (0-2/10). Si molesta, cambia por elevaciones laterales con liga.'] },
-  pull_apart_liga: { name: 'Separación de liga (espalda alta)', unit: 'reps', inc: 1, kind: 'reps', bodyweight: true, cues: ['Brazos estirados al frente, liga a la altura del pecho.', 'Abre los brazos juntando los omóplatos, 1 s atrás.', 'Más difícil: agarra la liga más corta.'] },
-  remo_liga: { name: 'Remo con liga (pies o puerta)', unit: 'reps', inc: 1, kind: 'reps', bodyweight: true, cues: ['Sentado en el mat, liga alrededor de los pies, o anclada en una puerta cerrada.', 'Lleva los codos atrás pegados al cuerpo y junta los omóplatos.', 'Vuelve lento.'] },
-  triceps_disco: { name: 'Extensión de tríceps sobre la cabeza con disco', unit: 'kg', inc: 0, kind: 'reps', cues: ['Agarra el disco de 10 kg con las dos manos detrás de la cabeza.', 'Codos apuntando al techo; estira los brazos.', 'Si molesta el hombro: extensión con liga hacia abajo.'] },
+  press_hombro_casa: { name: 'Press de hombro a una mano con mancuerna', unit: 'kg', inc: 0, kind: 'reps', cues: ['De pie o sentado, abdomen firme.', 'Sube la mancuerna un poco por delante de la cabeza, sin arquear la espalda.', 'Hombro derecho: rango sin dolor (0-2/10). Si molesta, cambia por elevaciones laterales pisando la banda plana azul.'] },
+  pull_apart_liga: { name: 'Separación de liga (espalda alta)', unit: 'reps', inc: 1, kind: 'reps', bodyweight: true, cues: ['Banda plana azul (la larga) o la naranja de 30 lb, brazos estirados al frente.', 'Abre los brazos juntando los omóplatos, 1 s atrás.', 'Más difícil: agarra la banda más corta.'] },
+  remo_liga: { name: 'Remo con liga (pies o puerta)', unit: 'reps', inc: 1, kind: 'reps', bodyweight: true, cues: ['Power band roja larga: sentado en el mat, alrededor de los pies, o anclada en una puerta cerrada.', 'Lleva los codos atrás pegados al cuerpo y junta los omóplatos.', 'Vuelve lento.'] },
+  triceps_disco: { name: 'Extensión de tríceps sobre la cabeza con disco', unit: 'kg', inc: 0, kind: 'reps', cues: ['Agarra el disco de 10 kg con las dos manos detrás de la cabeza.', 'Codos apuntando al techo; estira los brazos.', 'Si molesta el hombro: extensión hacia abajo con la power band roja colgada de una puerta.'] },
   curl_mancuerna_casa: { name: 'Curl de bíceps con mancuerna', unit: 'kg', inc: 0, kind: 'reps', cues: ['Codo pegado al cuerpo, sin balancearte.', 'Sube y baja en 3 s.', 'Un brazo y luego el otro.'] },
   plancha: { name: 'Plancha frontal en el mat', unit: 's', inc: 5, kind: 'time', cues: ['Antebrazos en el mat, cuerpo recto.', 'Aprieta glúteos y abdomen; no hundas la cadera.'] },
   goblet_casa: { name: 'Sentadilla goblet con mancuerna (bajada en 3 s)', unit: 'kg', inc: 0, kind: 'reps', cues: ['Mancuerna de 10 kg vertical, pegada al pecho.', 'Baja en 3 segundos, sube normal.', 'Rodillas en la dirección de los pies.', 'Más difícil: pausa de 2 s abajo.'] },
   bulgara_casa: { name: 'Sentadilla búlgara en silla', unit: 'kg', inc: 0, kind: 'reps', cues: ['Pie de atrás sobre la silla o el sofá.', 'Mancuerna en una mano y un disco en la otra (o solo la mancuerna).', 'Baja recto hasta que la rodilla de atrás casi toque el piso.'] },
   rumano_una_pierna: { name: 'Peso muerto rumano a una pierna con mancuerna', unit: 'kg', inc: 0, kind: 'reps', cues: ['Mancuerna en la mano contraria a la pierna de apoyo.', 'Cadera hacia atrás, espalda recta, pierna libre estirada atrás.', 'Apóyate con un dedo en la pared si pierdes el equilibrio.'] },
-  hip_thrust_discos: { name: 'Puente de glúteo con los 2 discos', unit: 'kg', inc: 0, kind: 'reps', cues: ['Espalda en el mat (o en el sofá para más rango), los 2 discos sobre la cadera.', 'Sube apretando el glúteo, 1 s arriba.', 'Respira en cada repetición. Más difícil: a una pierna con un disco.'] },
-  abduccion_liga_casa: { name: 'Abducción con liga', unit: 'reps', inc: 1, kind: 'reps', bodyweight: true, cues: ['Liga sobre las rodillas.', 'Acostado de lado en el mat o en media sentadilla, abre sin girar la cadera.', 'Lento y controlado.'] },
+  hip_thrust_discos: { name: 'Puente de glúteo con los 2 discos', unit: 'kg', inc: 0, kind: 'reps', cues: ['Espalda en el mat (o en el sofá para más rango), los 2 discos sobre la cadera.', 'Sube apretando el glúteo, 1 s arriba.', 'Respira en cada repetición. Ponte un mini loop sobre las rodillas y empuja hacia afuera.', 'Más difícil: a una pierna con un disco.'] },
+  abduccion_liga_casa: { name: 'Abducción con liga', unit: 'reps', inc: 1, kind: 'reps', bodyweight: true, cues: ['Mini loop sobre las rodillas: empieza con la mediana; cuando 20 salgan fáciles, la negra.', 'Acostado de lado en el mat o en media sentadilla, abre sin girar la cadera.', 'Lento y controlado.'] },
   curl_femoral_toalla: { name: 'Curl femoral deslizando con toalla', unit: 'reps', inc: 1, kind: 'reps', bodyweight: true, cues: ['En piso liso: talones sobre una toalla, cadera arriba en puente.', 'Estira las piernas deslizando y vuelve a traerlas.', 'Si es muy difícil, solo la ida lenta y vuelve apoyando la cadera.'] },
   pantorrilla_escalon: { name: 'Pantorrilla a una pierna en escalón con mancuerna', unit: 'kg', inc: 0, kind: 'reps', cues: ['Punta del pie en el borde de un escalón, talón al aire; mancuerna en la mano del mismo lado.', 'Baja lento hasta estirar y sube lo más alto posible.', 'Una mano en la pared para el equilibrio.'] },
 });
@@ -412,13 +414,13 @@ export const WARMUPS = {
   torsoCasa: [
     HOME_RAISE,
     { t: 'Movilidad de hombros y espalda alta', d: '10 círculos de brazos + 8 rotaciones de pecho por lado (en cuatro apoyos)', rest: 20 },
-    { t: 'Activar con liga', d: '15 separaciones de liga + 12 rotaciones externas por brazo', rest: 20 },
+    { t: 'Activar con banda', d: '15 separaciones con la banda plana azul + 12 rotaciones externas por brazo (cuida el hombro derecho)', rest: 20 },
     { t: 'Aproximación', d: '5 flexiones fáciles (manos en el sofá) + 8 remos suaves con la mancuerna', rest: 45 },
   ],
   piernasCasa: [
     HOME_RAISE,
     { t: 'Movilidad de cadera y tobillo', d: '10 balanceos de pierna por lado + 5 zancadas con giro por lado', rest: 20 },
-    { t: 'Activar con liga', d: '10 pasos laterales con liga por lado + 10 puentes de glúteo', rest: 20 },
+    { t: 'Activar con mini loop', d: '10 pasos laterales por lado con mini loop mediano en las rodillas + 10 puentes de glúteo', rest: 20 },
     { t: 'Aproximación', d: '10 sentadillas sin peso + 5 goblet con la mancuerna', rest: 45 },
   ],
   torsoA: [
@@ -491,10 +493,10 @@ export const MOBILITY = [
   { t: 'Estiramiento del flexor de cadera', d: '30 s por lado, en rodilla, apretando el glúteo de atrás', short: true },
   { t: 'Retracción de cuello (chin tuck)', d: '10, manteniendo 3 s', short: true },
   { t: 'Ángeles en la pared', d: '10, espalda y brazos pegados a la pared' },
-  { t: 'Y-T boca abajo', d: '8 Y + 8 T, pulgares arriba, juntando omóplatos' },
+  { t: 'Separación con banda + Y-T', d: '15 separaciones con la banda plana azul y luego 8 Y + 8 T boca abajo, juntando omóplatos' },
   { t: 'Bird dog', d: '8 por lado, 2 s arriba' },
   { t: 'Plancha lateral', d: '20-30 s por lado' },
-  { t: 'Puente de glúteo', d: '12, 2 s arriba' },
+  { t: 'Puente de glúteo con mini loop', d: '12, mini loop ligero en las rodillas, 2 s arriba' },
   { t: 'Sentadilla profunda sostenida', d: '30-45 s, agarrado de una puerta si hace falta' },
 ];
 export const OFFICE_BREAKS = [
