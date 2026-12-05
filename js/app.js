@@ -136,14 +136,15 @@ async function loadWeek() {
   const ws = planPosition(state.today).weekStart;
   const from = addDays(ws, -1);
   const [s, p, c, d] = await Promise.all([
-    sb.from('sessions').select('id,session_date,session_type,ended_at').gte('session_date', from).lte('session_date', addDays(ws, 6)).order('session_date'),
+    sb.from('sessions').select('id,session_date,session_type,ended_at,sets(count)').gte('session_date', from).lte('session_date', addDays(ws, 6)).order('session_date'),
     sb.from('sport_logs').select('id,log_date,sport,rpe,minutes_active').gte('log_date', from).lte('log_date', addDays(ws, 6)).order('log_date'),
     sb.from('coach_notes').select('*').order('note_date', { ascending: false }).order('created_at', { ascending: false }).limit(1),
     sb.from('day_status').select('*').gte('day', from).order('day'),
   ]);
   state.dayOffs = d.data || [];
   state.coachNote = c.data?.[0] || null;
-  state.recentSessions = s.data || [];
+  // Una sesión abierta solo para mirar (sin series y sin terminar) no cuenta como hecha.
+  state.recentSessions = (s.data || []).filter((x) => x.ended_at || (x.sets?.[0]?.count ?? 0) > 0);
   state.recentSports = p.data || [];
   state.weekSessions = state.recentSessions.filter((x) => x.session_date >= ws);
   state.weekSports = state.recentSports.filter((x) => x.log_date >= ws);
