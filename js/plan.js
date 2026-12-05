@@ -299,6 +299,26 @@ const ALT_EXERCISES = {
 };
 Object.assign(EXERCISES, ALT_EXERCISES);
 
+// ---------- En casa (peso corporal + una mochila con libros o botellas de agua) ----------
+// Con cargas livianas se gana músculo parecido si las series van cerca del fallo
+// (Schoenfeld 2017; Kikuchi y Nakazato 2017: flexiones ≈ press banca liviano).
+const MOCHILA = 'kg mochila';
+Object.assign(EXERCISES, {
+  flexiones: { name: 'Flexiones', unit: 'reps', inc: 1, kind: 'reps', bodyweight: true, cues: ['Cuerpo recto de cabeza a talones, abdomen y glúteos apretados.', 'Baja hasta casi tocar el piso con el pecho, codos a 45°.', 'Si haces más de 20: pies sobre una silla o mochila en la espalda.', 'Si no llegas a 8: manos sobre una mesa o el sofá.'] },
+  remo_mesa: { name: 'Remo invertido bajo una mesa firme', unit: 'reps', inc: 1, kind: 'reps', bodyweight: true, cues: ['Revisa antes que la mesa sea sólida y no se voltee.', 'Acostado debajo, agarra el borde y lleva el pecho hacia la mesa.', 'Cuerpo recto; junta los omóplatos arriba.', 'Sin mesa firme: usa el remo con mochila.'] },
+  remo_mochila: { name: 'Remo a una mano con mochila', unit: MOCHILA, inc: 1, kind: 'reps', cues: ['Mano y rodilla apoyadas en una silla o el sofá, espalda plana.', 'Lleva la mochila hacia la cadera, codo pegado.', 'Baja lento (2-3 s).'] },
+  pike_flexion: { name: 'Flexión en V (hombros)', unit: 'reps', inc: 1, kind: 'reps', bodyweight: true, cues: ['Cadera arriba, cuerpo en forma de V invertida.', 'Baja la cabeza hacia el piso entre las manos y empuja.', 'Cuida el hombro derecho: rango sin dolor (0-2/10).'] },
+  fondos_silla: { name: 'Fondos en silla', unit: 'reps', inc: 1, kind: 'reps', bodyweight: true, cues: ['Silla firme contra la pared.', 'Baja hasta que los codos estén a 90°, no más (cuida el hombro).', 'Rodillas dobladas = más fácil; piernas estiradas = más difícil.'] },
+  curl_mochila: { name: 'Curl de bíceps con mochila', unit: MOCHILA, inc: 1, kind: 'reps', cues: ['Agarra la mochila por las asas, codos pegados.', 'Sube y baja lento, sin balancearte.'] },
+  plancha: { name: 'Plancha frontal', unit: 's', inc: 5, kind: 'time', cues: ['Antebrazos en el piso, cuerpo recto.', 'Aprieta glúteos y abdomen; no hundas la cadera.'] },
+  bulgara_casa: { name: 'Sentadilla búlgara en silla', unit: MOCHILA, inc: 1, kind: 'reps', cues: ['Pie de atrás sobre la silla o el sofá.', 'Baja recto hasta que la rodilla de atrás casi toque el piso.', 'Si 15 reps salen fáciles, ponte la mochila.'] },
+  rumano_una_pierna: { name: 'Peso muerto rumano a una pierna con mochila', unit: MOCHILA, inc: 1, kind: 'reps', cues: ['Mochila en la mano contraria a la pierna de apoyo.', 'Cadera hacia atrás, espalda recta, pierna libre estirada atrás.', 'Apóyate con un dedo en la pared si pierdes el equilibrio.'] },
+  sentadilla_mochila: { name: 'Sentadilla con mochila (bajada en 3 s)', unit: MOCHILA, inc: 1, kind: 'reps', cues: ['Mochila delante del pecho, abrazada.', 'Baja en 3 segundos, sube normal.', 'Rodillas en la dirección de los pies.'] },
+  puente_una_pierna: { name: 'Puente de glúteo a una pierna', unit: 'reps', inc: 1, kind: 'reps', bodyweight: true, cues: ['Espalda en el piso, un pie apoyado y la otra pierna arriba.', 'Sube la cadera apretando el glúteo, 1 s arriba.', 'Respira en cada repetición.'] },
+  curl_femoral_toalla: { name: 'Curl femoral deslizando con toalla', unit: 'reps', inc: 1, kind: 'reps', bodyweight: true, cues: ['En piso liso: talones sobre una toalla, cadera arriba en puente.', 'Estira las piernas deslizando y vuelve a traerlas.', 'Si es muy difícil, solo la ida lenta y vuelve apoyando la cadera.'] },
+  pantorrilla_escalon: { name: 'Pantorrilla a una pierna en escalón', unit: 'reps', inc: 1, kind: 'reps', bodyweight: true, cues: ['Punta del pie en el borde de un escalón, talón al aire.', 'Baja lento hasta estirar y sube lo más alto posible.', 'Una mano en la pared para el equilibrio.'] },
+});
+
 // Para cada ejercicio, con qué se puede reemplazar
 export const ALTERNATIVES = {
   press_banca: ['press_banca_mancuernas', 'chest_press_maquina'],
@@ -386,7 +406,18 @@ export const SESSIONS = {
 // lo que más cuenta es el calentamiento específico con el mismo ejercicio).
 // rest = descanso sugerido (s) al terminar el paso. approach = se hace en la tarjeta del ejercicio.
 const RAISE = { t: 'Bici o elíptica suave', d: '5 min, que puedas hablar', rest: 30 };
+const HOME_RAISE = { t: 'Subir el pulso', d: '2-3 min: marcha o trote en el sitio, jumping jacks suaves', rest: 20 };
 export const WARMUPS = {
+  torsoCasa: [
+    HOME_RAISE,
+    { t: 'Movilidad de hombros y espalda alta', d: '10 círculos de brazos + 8 rotaciones de pecho por lado (en cuatro apoyos)', rest: 20 },
+    { t: 'Aproximación', d: '1 serie de 5 flexiones fáciles (manos en el sofá) + 5 remos suaves', rest: 45 },
+  ],
+  piernasCasa: [
+    HOME_RAISE,
+    { t: 'Movilidad de cadera y tobillo', d: '10 balanceos de pierna por lado + 5 zancadas con giro por lado', rest: 20 },
+    { t: 'Aproximación', d: '10 sentadillas sin peso + 10 puentes de glúteo', rest: 45 },
+  ],
   torsoA: [
     RAISE,
     { t: 'Movilidad de hombros y espalda alta', d: '10 círculos de brazos + 8 rotaciones de pecho por lado (en cuatro apoyos)', rest: 20 },
@@ -418,6 +449,56 @@ export const WARMUPS = {
 };
 export const warmupFor = (type) => WARMUPS[type] || WARMUPS.torsoB;
 
+// Sustitutos en casa (~30-35 min) para cuando no llegas al gym.
+// Usa una mochila con libros o botellas de agua para cargar. Series cerca del fallo (RIR 1-2).
+Object.assign(SESSIONS, {
+  torsoCasa: {
+    name: 'Torso en casa', subtitle: 'Sin gym, 30-35 min', home: true, items: [
+      { ex: 'flexiones', sets: 3, repMin: 8, repMax: 20, rest: 90, start: 0 },
+      { ex: 'remo_mesa', sets: 3, repMin: 8, repMax: 15, rest: 90, start: 0 },
+      { ex: 'pike_flexion', sets: 2, repMin: 6, repMax: 12, rest: 90, start: 0 },
+      { ex: 'remo_mochila', sets: 2, repMin: 10, repMax: 15, rest: 60, start: null },
+      { ex: 'fondos_silla', sets: 2, repMin: 8, repMax: 15, rest: 60, start: 0 },
+      { ex: 'curl_mochila', sets: 2, repMin: 10, repMax: 15, rest: 60, start: null },
+      { ex: 'plancha', sets: 2, repMin: 30, repMax: 60, rest: 45, start: 0 },
+    ],
+  },
+  piernasCasa: {
+    name: 'Piernas en casa', subtitle: 'Sin gym, 30-35 min', home: true, items: [
+      { ex: 'bulgara_casa', sets: 3, repMin: 8, repMax: 15, rest: 90, start: 0 },
+      { ex: 'rumano_una_pierna', sets: 3, repMin: 8, repMax: 12, rest: 75, start: null },
+      { ex: 'sentadilla_mochila', sets: 2, repMin: 10, repMax: 20, rest: 75, start: null },
+      { ex: 'puente_una_pierna', sets: 3, repMin: 10, repMax: 15, rest: 60, start: 0, minRir: 2 },
+      { ex: 'curl_femoral_toalla', sets: 2, repMin: 6, repMax: 12, rest: 75, start: 0 },
+      { ex: 'pantorrilla_escalon', sets: 3, repMin: 12, repMax: 20, rest: 45, start: 0 },
+    ],
+  },
+});
+export const HOME_FOR = { torsoA: 'torsoCasa', torsoB: 'torsoCasa', piernasA: 'piernasCasa', piernasB: 'piernasCasa' };
+
+// Movilidad y postura (~12 min). No "corrige" una postura perfecta (no hay una sola correcta, Swain 2020):
+// el objetivo es moverte más y fortalecer espalda y cadera, que sí reduce y previene el dolor de espalda
+// (Steffens 2016; ejercicio en oficinistas: Louw 2017, Sitthipornvorakul 2018).
+// short: versión de 5 min para días de gym.
+export const MOBILITY = [
+  { t: 'Gato-camello', d: '10 lentas, moviendo vértebra por vértebra', short: true },
+  { t: 'Rotación de pecho en cuatro apoyos', d: '8 por lado (mano en la nuca, abre el codo al techo)', short: true },
+  { t: 'Estiramiento del flexor de cadera', d: '30 s por lado, en rodilla, apretando el glúteo de atrás', short: true },
+  { t: 'Retracción de cuello (chin tuck)', d: '10, manteniendo 3 s', short: true },
+  { t: 'Ángeles en la pared', d: '10, espalda y brazos pegados a la pared' },
+  { t: 'Y-T boca abajo', d: '8 Y + 8 T, pulgares arriba, juntando omóplatos' },
+  { t: 'Bird dog', d: '8 por lado, 2 s arriba' },
+  { t: 'Plancha lateral', d: '20-30 s por lado' },
+  { t: 'Puente de glúteo', d: '12, 2 s arriba' },
+  { t: 'Sentadilla profunda sostenida', d: '30-45 s, agarrado de una puerta si hace falta' },
+];
+export const OFFICE_BREAKS = [
+  'Cada 45-60 min: párate 1-2 min (ve por agua, al baño o habla de pie).',
+  '5 retracciones de cuello + 10 juntadas de omóplatos.',
+  '5 extensiones de espalda de pie (manos en la cintura, mira al techo).',
+  'Pantalla a la altura de los ojos y pies apoyados: ayuda, pero lo que más importa es cambiar de posición seguido.',
+];
+
 export const HOME_ROUTINE = [
   ['Retracción de cuello (chin tuck)', '2 × 10'],
   ['Wall slides', '2 × 10'],
@@ -441,5 +522,5 @@ export const PREGAME_WARMUP = [
 
 export const SESSION_LABELS = {
   torsoA: 'Torso A', torsoB: 'Torso B', piernasA: 'Piernas A', piernasB: 'Piernas B',
-  casa: 'Rutina en casa', pichanga: 'Pichanga', descanso: 'Descanso',
+  casa: 'Rutina en casa', torsoCasa: 'Torso en casa', piernasCasa: 'Piernas en casa', pichanga: 'Pichanga', descanso: 'Descanso',
 };

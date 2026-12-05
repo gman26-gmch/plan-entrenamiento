@@ -121,8 +121,8 @@ export function suggestToday(iso, sessions = [], sports = [], dayOffs = []) {
   const missing = WEEK_ORDER.filter((k) => !done.has(k));
   const legsYesterday = sessions.some((s) => s.session_date === yest && String(s.session_type).startsWith('piernas'));
   // La pichanga familiar del domingo es de mañana: el lunes en la noche ya hay ~34 h de descanso.
-  const lateGameYesterday = sports.some((p) => p.log_date === yest && !/familiar|básquet \(solo/i.test(p.sport));
-  const gameToday = sports.some((p) => p.log_date === iso && !/básquet \(solo/i.test(p.sport));
+  const lateGameYesterday = sports.some((p) => p.log_date === yest && !/familiar|básquet \(solo|movilidad/i.test(p.sport));
+  const gameToday = sports.some((p) => p.log_date === iso && !/básquet \(solo|movilidad/i.test(p.sport));
   const tomorrowSunday = wd === 6;
 
   if (doneToday) return { keys: [], reason: `Hoy ya hiciste ${SESSION_LABELS[doneToday.session_type] || doneToday.session_type}. ¡Bien!`, missing };

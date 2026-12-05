@@ -1,7 +1,7 @@
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js';
 import {
-  EXERCISES, SESSIONS, ALTERNATIVES, warmupFor, HOME_ROUTINE, PREGAME_WARMUP, SESSION_LABELS, CYCLES, WEEK_TYPES,
+  EXERCISES, SESSIONS, ALTERNATIVES, warmupFor, HOME_FOR, MOBILITY, OFFICE_BREAKS, PREGAME_WARMUP, SESSION_LABELS, CYCLES, WEEK_TYPES,
 } from './plan.js';
 import {
   todayISO, addDays, planPosition, prescription, suggestToday, progression, formatClock,
@@ -255,14 +255,13 @@ function hoyView() {
     <p class="muted">${esc(pos.weekType.note)}</p>`;
 
   const sugCards = sug.map((k) => {
-    if (SESSIONS[k]) {
+    if (SESSIONS[k] && !SESSIONS[k].home) {
       return `<div class="card hl"><h3>Hoy toca: ${SESSIONS[k].name} <small>${SESSIONS[k].subtitle}</small></h3>
         ${done.has(k) ? '<p class="ok">Ya la hiciste esta semana.</p>' : ''}
         <button class="primary" data-action="start" data-type="${k}">${state.active ? 'Continuar sesión en curso' : 'Empezar ' + SESSIONS[k].name}</button></div>`;
     }
     if (k === 'casa') {
-      return `<div class="card hl"><h3>Hoy: descanso o rutina en casa (15 min, opcional)</h3>
-        <ul class="checks">${HOME_ROUTINE.map(([n, d], i) => `<li><label><input type="checkbox" data-check="casa-${state.today}-${i}" ${localStorage.getItem(`casa-${state.today}-${i}`) ? 'checked' : ''}> ${esc(n)} <span class="muted">${esc(d)}</span></label></li>`).join('')}</ul></div>`;
+      return `<div class="card hl"><h3>Hoy: descanso del gym</h3><p class="muted">Haz la movilidad de abajo (12 min) en la mañana o en la noche. Nada más.</p></div>`;
     }
     if (k === 'pichanga') {
       return `<div class="card hl"><h3>Hoy: pichanga</h3><p class="muted">Calentamiento de 10 min antes de jugar:</p>
@@ -283,17 +282,51 @@ function hoyView() {
     ${coachCard()}
     <p class="reason">${esc(sugInfo.reason)}</p>
     ${sugCards}
+    ${offToday ? homeSubCard() : ''}
+    ${mobilityCard(sug, offToday)}
     ${!offToday && !state.weekSessions.some((x) => x.session_date === state.today) ? `<details class="card"><summary>¿Hoy no vas al gym?</summary>
-      <div class="menu">${['Reunión', 'Trabajo hasta tarde', 'Cansado', 'Enfermo o con dolor', 'No traje ropa', 'Otro plan'].map((r) => `<button data-action="day-off" data-reason="${r}">${r}</button>`).join('')}</div></details>` : ''}
+      <div class="menu">${['Reunión', 'Trabajo hasta tarde', 'Cansado', 'Enfermo o con dolor', 'No traje ropa', 'Otro plan'].map((r) => `<button data-action="day-off" data-reason="${r}">${r}</button>`).join('')}</div>
+      <p class="muted small">Si estás en casa y tienes 30 min, después de marcarlo te propongo el sustituto en casa.</p></details>` : ''}
     ${offToday ? `<p class="note">Hoy: sin gym (${esc(offToday.reason)}). <button class="link" data-action="day-off-undo" data-id="${offToday.id}">Deshacer</button></p>` : ''}
     <button class="photo-cta" data-action="tab" data-tab="registro">📷 Foto de lo que comiste</button>
     ${sportForm('¿Jugaste pichanga o algún deporte?')}
     <div class="card"><h3>Empezar otra sesión</h3>
-      <div class="grid2">${Object.entries(SESSIONS).map(([k, s]) => `<button data-action="start" data-type="${k}" class="${done.has(k) ? 'done' : ''}">${s.name}${done.has(k) ? ' ✓' : ''}</button>`).join('')}</div>
+      <div class="grid2">${Object.entries(SESSIONS).filter(([, s]) => !s.home).map(([k, s]) => `<button data-action="start" data-type="${k}" class="${done.has(k) ? 'done' : ''}">${s.name}${done.has(k) ? ' ✓' : ''}</button>`).join('')}</div>
+      <div class="grid2">${Object.entries(SESSIONS).filter(([, s]) => s.home).map(([k, s]) => `<button data-action="start" data-type="${k}" class="${done.has(k) ? 'done' : ''}">🏠 ${s.name}${done.has(k) ? ' ✓' : ''}</button>`).join('')}</div>
       <p class="muted small">Si sabes que mañana juegas, mejor torso hoy.</p>
     </div>
     <div class="card"><h3>Esta semana</h3>${weekDone.length ? `<ul>${weekDone.join('')}</ul>` : '<p class="muted">Aún nada registrado.</p>'}</div>
     <button class="link" data-action="tab" data-tab="plan">Ver el plan completo →</button>`;
+}
+
+// Sustituto en casa cuando no va al gym: el que tocaba hoy, en versión casa.
+function homeSubCard() {
+  if (state.weekSessions.some((x) => x.session_date === state.today)) return '';
+  const base = suggestToday(state.today, state.recentSessions, state.recentSports, []).keys.find((k) => HOME_FOR[k]);
+  const k = base ? HOME_FOR[base] : null;
+  if (!k) return '';
+  const s = SESSIONS[k];
+  return `<div class="card"><h3>🏠 ¿Estás en casa y tienes 30 min?</h3>
+    <p class="muted small">En vez de ${SESSIONS[base].name}: ${s.name} con tu peso y una mochila con libros o botellas. Opcional; si estás cansado o con dolor, mejor descansa.</p>
+    <button class="primary" data-action="start" data-type="${k}">Empezar ${s.name}</button></div>`;
+}
+
+// Movilidad y postura: completa en días sin gym; versión corta (opcional) en días de gym.
+function mobilityCard(sug, offToday) {
+  const doneToday = state.weekSessions.find((x) => x.session_date === state.today);
+  const mobDone = (state.weekSports || []).some((p) => p.log_date === state.today && /movilidad/i.test(p.sport));
+  const gymPlanned = !offToday && sug.some((k) => SESSIONS[k] && !SESSIONS[k].home);
+  const gymDone = doneToday && !SESSIONS[doneToday.session_type]?.home;
+  let mode = 'full', title = '🧘 Movilidad y postura · 12 min', hint = 'Hoy no hay gym: hazla en la mañana o en la noche, como prefieras.';
+  if (gymDone) { mode = 'none'; title = '🧘 Movilidad'; hint = 'Hoy ya entrenaste: el calentamiento cubrió la movilidad. Solo las pausas en la oficina.'; }
+  else if (gymPlanned) { mode = 'short'; title = '🧘 Movilidad corta · 5 min (opcional)'; hint = 'Hoy vas al gym en la noche: si quieres, solo esto en la mañana. El calentamiento hace el resto.'; }
+  const list = mode === 'none' ? [] : MOBILITY.map((m, i) => ({ ...m, i })).filter((m) => mode === 'full' || m.short);
+  const items = list.map((m) => `<li><label><input type="checkbox" data-check="mob-${state.today}-${m.i}" ${localStorage.getItem(`mob-${state.today}-${m.i}`) ? 'checked' : ''}> <span><b>${esc(m.t)}</b> <span class="muted small">${esc(m.d)}</span></span></label></li>`).join('');
+  return `<details class="card" ${mode === 'full' && !mobDone ? 'open' : ''}><summary><b>${title}</b>${mobDone ? ' <span class="ok">✓ hecha</span>' : ''}</summary>
+    <p class="muted small">${hint}</p>
+    ${items ? `<ul class="checks">${items}</ul>` : ''}
+    ${items && !mobDone ? `<button class="primary" data-action="mob-done" data-min="${mode === 'full' ? 12 : 5}">✓ Hice la movilidad</button>` : ''}
+    <p class="lbl">En la oficina</p><ul class="small">${OFFICE_BREAKS.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></details>`;
 }
 
 // ---------------------------------------------------------------- Sesión
@@ -971,6 +1004,13 @@ document.addEventListener('click', async (e) => {
     render(); toast('Anotado. Mañana la app reacomoda la semana.');
     await save('day_status', row);
     return;
+  }
+  if (a === 'mob-done') {
+    const row = { id: uuid(), log_date: state.today, sport: 'Movilidad', minutes_total: Number(b.dataset.min), minutes_active: Number(b.dataset.min) };
+    state.recentSports = [...(state.recentSports || []), row];
+    state.weekSports = [...(state.weekSports || []), row];
+    render(); toast('Movilidad anotada ✅');
+    await save('sport_logs', row); return;
   }
   if (a === 'day-off-undo') {
     state.dayOffs = (state.dayOffs || []).filter((x) => x.id !== b.dataset.id);
