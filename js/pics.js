@@ -6,9 +6,9 @@
 
 const BASE = [
   'Ilustración técnica de ejercicio, estilo limpio y realista tipo manual de entrenamiento.',
-  'Un solo hombre latino de unos 30 años, complexión normal con algo de barriga, polo negro sin logos, short gris y zapatillas blancas.',
+  'Un solo hombre latino de unos 30 años, complexión normal con algo de barriga, camiseta deportiva negra de manga corta, cuello redondo y sin logos, short gris y zapatillas blancas.',
   'Imagen horizontal 16:9 dividida en dos paneles iguales: a la izquierda la posición inicial con un "1" pequeño en la esquina, a la derecha la posición final con un "2".',
-  'Flechas amarillas finas que muestran la dirección del movimiento. Fondo gris claro liso, sin público, sin marcas ni textos aparte de los números.',
+  'Flechas amarillas finas y rectas, dentro de cada panel, que muestran la dirección del movimiento. Fondo gris claro liso, sin público, sin marcas ni textos aparte de los números.',
   'Anatomía y equipo correctos, articulaciones en ángulos realistas, el mismo personaje y la misma cámara en los dos paneles.',
 ];
 const GYM = 'Escenario: gimnasio moderno, solo el equipo necesario.';
@@ -34,7 +34,7 @@ export const PICS = {
   paseo_granjero: ['vista lateral', 'de pie junto a dos mancuernas pesadas en el piso, agachado con espalda recta tomándolas', 'caminando erguido con una mancuerna pesada en cada mano a los lados', 'hombros atrás, pasos cortos, mirada al frente'],
   // ---------- Piernas A ----------
   salto_cajon: ['vista lateral', 'frente a un cajón de 45 cm en media sentadilla, brazos atrás listos para impulsarse', 'aterrizando suave sobre el cajón en media sentadilla, brazos adelante', 'rodillas alineadas con las puntas de los pies (no hacia adentro)'],
-  sentadilla: ['vista lateral', 'de pie dentro de un rack, barra sobre los trapecios, pies al ancho de los hombros con puntas un poco afuera', 'en sentadilla con muslos un poco por debajo de la paralela al piso, espalda neutra, torso algo inclinado', 'rodillas siguiendo la línea de los pies, talones apoyados, barras de seguridad del rack visibles'],
+  sentadilla: ['vista lateral', 'de pie dentro de un rack, barra sobre los trapecios, pies al ancho de los hombros con puntas un poco afuera', 'en sentadilla con muslos un poco por debajo de la paralela al piso, espalda neutra, torso algo inclinado', 'rodillas siguiendo la línea de los pies, talones apoyados; barras de seguridad del rack a la altura de la cintura en la posición baja, por debajo de la barra y sin cruzar el cuerpo'],
   peso_muerto_rumano: ['vista lateral', 'de pie con la barra a la altura de los muslos, rodillas un poco flexionadas', 'cadera hacia atrás, torso inclinado unos 60°, barra a media tibia pegada a las piernas', 'espalda neutra (sin redondear), rodillas casi fijas'],
   prensa: ['vista lateral', 'en prensa inclinada de 45°, pies al ancho de la cadera en el centro de la plataforma, piernas casi estiradas', 'rodillas flexionadas cerca de 90°, espalda baja todavía pegada al respaldo', 'rodillas sin bloquear arriba, seguros de la máquina visibles'],
   curl_nordico: ['vista lateral', 'de rodillas sobre un mat, talones sujetos bajo un rodillo, cuerpo recto de rodillas a cabeza', 'cuerpo inclinado hacia adelante unos 45°, manos listas para frenar contra el piso', 'cadera estirada (no se dobla), bajada lenta'],
