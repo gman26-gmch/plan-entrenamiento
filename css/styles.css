@@ -149,3 +149,7 @@ th, td { text-align: left; padding: 6px 4px; border-bottom: 1px solid var(--line
 .wu-step button.wu-btn { width: auto; margin-top: 0; min-height: 36px; padding: 6px 12px; font-size: .85rem; flex: none; min-width: 0; white-space: nowrap; }
 .wu-step > div { flex: 1; min-width: 0; }
 .dayhint { margin: 4px 0 10px; color: var(--muted); }
+
+.ref-img { display: block; width: 100%; max-height: 320px; object-fit: contain; border-radius: 10px; background: #fff; margin: 8px 0; }
+pre.prompt { white-space: pre-wrap; font-size: .8rem; background: #0b0d11; border: 1px solid var(--line); border-radius: 10px; padding: 10px; max-height: 220px; overflow: auto; user-select: all; }
+button.link.small { font-size: .9rem; margin-top: 6px; }

@@ -7,6 +7,7 @@ import {
   todayISO, addDays, planPosition, prescription, suggestToday, progression, formatClock,
   formatSet, summaryText, cycleCalendar, weekday,
 } from './logic.js';
+import { promptFor, refSrc, REF_EXTS } from './pics.js';
 
 // ---------------------------------------------------------------- utilidades
 const $app = document.getElementById('app');
@@ -496,8 +497,10 @@ function exerciseCard(it, idx) {
       <p class="sug ${prog.action}">${esc(prog.text)}</p>
       ${last ? `<p class="muted small">Última vez (${shortDate(last.date)}): ${last.sets.filter((s) => !s.is_warmup).map((s) => esc(formatSet(s, ex))).join(' | ')}</p>` : ''}
       ${state.notes[it.ex] ? `<p class="note">📝 ${esc(state.notes[it.ex])}</p>` : ''}
+      ${refImg(it.ex)}
       ${mediaStrip(it.ex)}
-      <details><summary>Cómo se hace</summary><ul class="cues">${ex.cues.map((c) => `<li>${esc(c)}</li>`).join('')}</ul></details>
+      <details><summary>Cómo se hace</summary><ul class="cues">${ex.cues.map((c) => `<li>${esc(c)}</li>`).join('')}</ul>
+        ${promptFor(it.ex, ex.name) ? `<button class="link small" data-action="copy-prompt" data-ex="${it.ex}">✨ Copiar prompt para crear la imagen con IA</button>` : ''}</details>
       ${mine.length ? `<ol class="sets">${mine.map((s) => `<li>${esc(formatSet(s, ex))} <button class="x" data-action="del-set" data-id="${s.id}" aria-label="Borrar">✕</button></li>`).join('')}</ol>` : ''}
       ${it.skipped ? '' : setForm(it, ex, preLoad)}
     </div>` : ''}
@@ -542,6 +545,25 @@ function setForm(it, ex, preLoad) {
       <input name="notes" placeholder="Nota (opcional)">
       <button class="primary" type="submit">Guardar serie</button>
     </form>`;
+}
+
+// Imagen de referencia del repo (img/ejercicios/<id>.jpg|png|webp). Si no existe, se oculta sola.
+function refImg(exId) {
+  return `<img class="ref-img" src="${refSrc(exId)}" data-ref-ex="${exId}" data-ref-i="0" alt="Cómo se hace: ${esc(EXERCISES[exId].name)}" loading="lazy">`;
+}
+
+function aiCard(exId) {
+  const prompt = promptFor(exId, EXERCISES[exId].name);
+  if (!prompt) return '';
+  return `<details class="card"><summary>✨ Crear la imagen con IA (Gemini o ChatGPT)</summary>
+      <ol class="small">
+        <li>Copia el prompt y pégalo en <a href="https://gemini.google.com/app" target="_blank" rel="noopener">Gemini</a> o <a href="https://chatgpt.com/" target="_blank" rel="noopener">ChatGPT</a>.</li>
+        <li>Revisa la imagen con la lista de "Cómo se hace". Si algo está mal (codos, espalda, rodillas), pídele que lo corrija.</li>
+        <li>Descárgala y súbela aquí abajo en "Fotos y videos" con la descripción "Referencia".</li>
+      </ol>
+      <pre class="prompt">${esc(prompt)}</pre>
+      <button class="primary" data-action="copy-prompt" data-ex="${exId}">📋 Copiar prompt</button>
+    </details>`;
 }
 
 function mediaStrip(exId) {
@@ -764,14 +786,24 @@ function ejerciciosView() {
     ${Object.entries(SESSIONS).map(([k, s]) => `<div class="card"><h3>${s.name}</h3><ul class="exlist">${s.items.map((it) => {
       const n = (state.media[it.ex] || []).length;
       return `<li><button class="link" data-action="ex-detail" data-ex="${it.ex}">${EXERCISES[it.ex].main ? '★ ' : ''}${esc(EXERCISES[it.ex].name)}</button>${n ? ` <span class="muted small">📷 ${n}</span>` : ''}</li>`;
-    }).join('')}</ul></div>`).join('')}`;
+    }).join('')}</ul></div>`).join('')}
+    ${exListCard('Reemplazos', [...new Set(Object.values(ALTERNATIVES).flat())].filter((id) => !Object.values(SESSIONS).some((s) => s.items.some((it) => it.ex === id))))}`;
+}
+
+function exListCard(title, ids) {
+  return `<div class="card"><h3>${title}</h3><ul class="exlist">${ids.map((id) => {
+    const n = (state.media[id] || []).length;
+    return `<li><button class="link" data-action="ex-detail" data-ex="${id}">${esc(EXERCISES[id].name)}</button>${n ? ` <span class="muted small">📷 ${n}</span>` : ''}</li>`;
+  }).join('')}</ul></div>`;
 }
 
 function exerciseDetail(exId) {
   const ex = EXERCISES[exId];
   return `<button class="link" data-action="ex-back">← Ejercicios</button>
     <h1>${ex.main ? '★ ' : ''}${esc(ex.name)}</h1>
+    ${refImg(exId)}
     <div class="card"><h3>Cómo se hace</h3><ul class="cues">${ex.cues.map((c) => `<li>${esc(c)}</li>`).join('')}</ul></div>
+    ${aiCard(exId)}
     <form class="card" data-form="note" data-ex="${exId}"><h3>Mi nota</h3>
       <textarea name="note" rows="3" placeholder="Ej.: máquina 61, agarres internos; asiento en el 4">${esc(state.notes[exId] || '')}</textarea>
       <button type="submit">Guardar nota</button></form>
@@ -1120,6 +1152,12 @@ document.addEventListener('click', async (e) => {
     return;
   }
   if (a === 'ex-detail') { state.exDetail = b.dataset.ex; render(); loadExHistory(b.dataset.ex); window.scrollTo(0, 0); return; }
+  if (a === 'copy-prompt') {
+    const text = promptFor(b.dataset.ex, EXERCISES[b.dataset.ex].name);
+    try { await navigator.clipboard.writeText(text); toast('Prompt copiado. Pégalo en Gemini o ChatGPT.'); }
+    catch { toast('No se pudo copiar: abre el ejercicio en la pestaña Ejercicios y cópialo a mano.'); }
+    return;
+  }
   if (a === 'ex-back') { state.exDetail = null; render(); return; }
   if (a === 'del-media') {
     if (!confirm('¿Borrar esta foto o video?')) return;
@@ -1161,6 +1199,14 @@ document.addEventListener('click', async (e) => {
   }
   if (a === 'logout') { await sb.auth.signOut(); state.user = null; render(); }
 });
+
+// Imagen de referencia: prueba .jpg, .png y .webp; si ninguna existe, quita el <img>.
+document.addEventListener('error', (e) => {
+  const el = e.target;
+  if (!(el instanceof HTMLImageElement) || !el.dataset.refEx) return;
+  const i = Number(el.dataset.refI) + 1;
+  if (i < REF_EXTS.length) { el.dataset.refI = i; el.src = refSrc(el.dataset.refEx, i); } else el.remove();
+}, true);
 
 document.addEventListener('change', (e) => {
   if (e.target.name === 'photo' && e.target.closest('form[data-form=meal]')) {
