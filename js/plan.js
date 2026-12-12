@@ -354,6 +354,10 @@ export const ALTERNATIVES = {
   copenhague: ['aduccion_maquina'],
 };
 
+// Orden dentro de cada sesión (revisado 11/12/2026):
+// 1) saltos primero, frescos (la potencia cae con fatiga); 2) básicos pesados (lo que va primero gana más fuerza:
+// Simão 2012, Nunes 2021); 3) alternar empuje/jalón o cuádriceps/femoral para que un músculo descanse mientras
+// trabaja otro; 4) aislamientos, agarre y core al final. Descansos largos en los básicos (Schoenfeld 2016).
 // Sesiones. sets/reps base del ciclo 1.
 // start: carga para arrancar si no hay registro previo.
 export const SESSIONS = {
@@ -361,8 +365,8 @@ export const SESSIONS = {
     name: 'Torso A', subtitle: 'Fuerza', items: [
       { ex: 'press_banca', sets: 3, repMin: 5, repMax: 6, rest: 180, start: 62.5 },
       { ex: 'dominada_supina', sets: 3, repMin: 4, repMax: 8, rest: 150, start: 0 },
-      { ex: 'remo_pecho_apoyado', sets: 3, repMin: 8, repMax: 10, rest: 120, start: 24 },
       { ex: 'press_hombros_mancuerna', sets: 3, repMin: 8, repMax: 10, rest: 120, start: 14 },
+      { ex: 'remo_pecho_apoyado', sets: 3, repMin: 8, repMax: 10, rest: 120, start: 24 },
       { ex: 'face_pull', sets: 2, repMin: 12, repMax: 15, rest: 60, start: 8.75 },
       { ex: 'colgado_barra', sets: 2, repMin: 20, repMax: 60, rest: 60, start: 0 },
     ],
@@ -381,7 +385,7 @@ export const SESSIONS = {
   },
   piernasA: {
     name: 'Piernas A', subtitle: 'Fuerza', items: [
-      { ex: 'salto_cajon', sets: 3, repMin: 3, repMax: 3, rest: 60, start: 45, plyo: true },
+      { ex: 'salto_cajon', sets: 3, repMin: 3, repMax: 3, rest: 90, start: 45, plyo: true },
       { ex: 'sentadilla', sets: 3, repMin: 5, repMax: 6, rest: 180, start: 60 },
       { ex: 'peso_muerto_rumano', sets: 3, repMin: 6, repMax: 8, rest: 150, start: 60 },
       { ex: 'prensa', sets: 2, repMin: 8, repMax: 10, rest: 120, start: 80 },
@@ -392,9 +396,9 @@ export const SESSIONS = {
   },
   piernasB: {
     name: 'Piernas B', subtitle: 'Cadera y unilateral', items: [
-      { ex: 'salto_vertical', sets: 3, repMin: 3, repMax: 3, rest: 60, start: null, plyo: true },
-      { ex: 'hip_thrust_maquina', sets: 3, repMin: 8, repMax: 10, rest: 120, start: 70, minRir: 2 },
+      { ex: 'salto_vertical', sets: 3, repMin: 3, repMax: 3, rest: 90, start: null, plyo: true },
       { ex: 'bulgara', sets: 3, repMin: 8, repMax: 10, rest: 90, start: 10 },
+      { ex: 'hip_thrust_maquina', sets: 3, repMin: 8, repMax: 10, rest: 120, start: 70, minRir: 2 },
       { ex: 'curl_femoral_acostado', sets: 3, repMin: 10, repMax: 12, rest: 90, start: 115 },
       { ex: 'abduccion_cadera', sets: 2, repMin: 12, repMax: 15, rest: 60, start: null },
       { ex: 'pantorrilla_sentado', sets: 2, repMin: 12, repMax: 15, rest: 60, start: 10 },
@@ -421,7 +425,7 @@ export const WARMUPS = {
     HOME_RAISE,
     { t: 'Movilidad de cadera y tobillo', d: '10 balanceos de pierna por lado + 5 zancadas con giro por lado', rest: 20 },
     { t: 'Activar con mini loop', d: '10 pasos laterales por lado con mini loop mediano en las rodillas + 10 puentes de glúteo', rest: 20 },
-    { t: 'Aproximación', d: '10 sentadillas sin peso + 5 goblet con la mancuerna', rest: 45 },
+    { t: 'Aproximación', d: '10 sentadillas sin peso + 10 saltitos de tobillo suaves + 5 búlgaras sin peso por pierna', rest: 45 },
   ],
   torsoA: [
     RAISE,
@@ -449,7 +453,7 @@ export const WARMUPS = {
     { t: 'Movilidad de cadera y tobillo', d: '10 balanceos de pierna adelante-atrás y 10 laterales por lado + 5 zancadas con giro por lado', rest: 20 },
     { t: 'Activar glúteo', d: '10 puentes de glúteo + 10 pasos laterales con banda por lado', rest: 30 },
     { t: 'Saltitos suaves', d: '2 × 10 saltitos de tobillo, solo si las rodillas están en 0–2/10', rest: 45 },
-    { t: 'Aproximación en hip thrust', d: '50 % × 8 → 75 % × 4, respirando entre repeticiones. Anótalas como "serie de calentamiento"', rest: 60, approach: true },
+    { t: 'Aproximación en búlgara', d: 'sin peso × 8 por pierna → mancuernas ligeras × 5 por pierna. Anótalas como "serie de calentamiento". En el hip thrust haz 1 serie suave antes, respirando en cada repetición', rest: 60, approach: true },
   ],
 };
 export const warmupFor = (type) => WARMUPS[type] || WARMUPS.torsoB;
@@ -471,9 +475,10 @@ Object.assign(SESSIONS, {
   },
   piernasCasa: {
     name: 'Piernas en casa', subtitle: 'Sin gym, 30-35 min', home: true, items: [
+      { ex: 'sentadilla_salto', sets: 3, repMin: 5, repMax: 5, rest: 60, start: 0, plyo: true },
       { ex: 'bulgara_casa', sets: 3, repMin: 8, repMax: 15, rest: 90, start: 20 },
-      { ex: 'goblet_casa', sets: 2, repMin: 12, repMax: 20, rest: 75, start: 10 },
       { ex: 'rumano_una_pierna', sets: 3, repMin: 8, repMax: 12, rest: 75, start: 10 },
+      { ex: 'goblet_casa', sets: 2, repMin: 12, repMax: 20, rest: 75, start: 10 },
       { ex: 'hip_thrust_discos', sets: 3, repMin: 12, repMax: 20, rest: 60, start: 20, minRir: 2 },
       { ex: 'curl_femoral_toalla', sets: 2, repMin: 6, repMax: 12, rest: 75, start: 0 },
       { ex: 'abduccion_liga_casa', sets: 2, repMin: 15, repMax: 20, rest: 45, start: 0 },
